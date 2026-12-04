@@ -80,6 +80,8 @@ export type Client = {
   /** Profile that created this client (Levent EN/TR or Rana AR/EN). Older clients have none. */
   createdBy?: "levent" | "rana" | "amir";
   deepCheck?: DeepCheck;
+  /** Automatic company checks from public sources + deep-link results (never a fabricated rating). */
+  verification?: CompanyVerification;
   /** Destination port, free text (client level). */
   destinationPort?: string;
   /** Current suppliers the client works with in Egypt / Turkey (chip entries). */
@@ -201,3 +203,21 @@ export const emptySnapshot = (): OrderSnapshot => ({
   gradeTr: "",
   sizes: [],
 });
+
+export type VerificationStatus = "ok" | "warn" | "bad" | "unknown" | "skipped";
+
+export type VerificationCheck = {
+  id: "registry" | "sanctions" | "domain_age" | "email_domain" | "website";
+  status: VerificationStatus;
+  /** Short factual summary, e.g. "Registered 2014-03-02 (11 years)". */
+  summary: string;
+  sourceUrl?: string;
+  checkedAt: number;
+};
+
+export type CompanyVerification = {
+  checks: VerificationCheck[];
+  /** Overall traffic light derived from the checks; "unknown" when nothing conclusive ran. */
+  overall: "green" | "yellow" | "red" | "unknown";
+  checkedAt: number;
+};

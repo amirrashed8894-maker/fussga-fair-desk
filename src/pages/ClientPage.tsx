@@ -13,6 +13,7 @@ import type { ReportModel } from "../lib/report";
 import type { ReportVariant } from "../lib/types";
 import { RiskBadge } from "../components/RiskBadge";
 import { DeepCheckButton } from "../components/DeepCheckButton";
+import { VerificationPanel } from "../components/VerificationPanel";
 
 export function ClientPage() {
   const { fairId = "", clientId = "" } = useParams();
@@ -138,6 +139,12 @@ export function ClientPage() {
           <Button variant="danger" onClick={() => void remove()}>{t.delete}</Button>
         </div>
       </div>
+
+      <VerificationPanel
+        input={{ company: client.company || client.fullName, country: client.country, emails: client.emails, website: client.website }}
+        value={client.verification}
+        onChange={(verification) => { void db.clients.update(client.id, { verification }); }}
+      />
 
       <section className="rounded-3xl bg-white p-4">
         <h2 className="font-serif text-2xl text-crimson-800">{t.orderRequest}</h2>

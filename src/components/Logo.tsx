@@ -13,7 +13,7 @@ export function Logo({ tone = "gold", compact = false }: { tone?: "gold" | "ink"
   return (
     <div className={`flex items-center gap-1.5 ${color}`}>
       <div className="leading-none">
-        <div className={`font-serif font-semibold tracking-[0.04em] ${compact ? "text-[1.35rem]" : "text-[1.7rem]"}`}>FUSSGA</div>
+        <div className={`font-serif font-semibold tracking-[0.04em] ${compact ? "text-[1.15rem] min-[375px]:text-[1.35rem]" : "text-[1.7rem]"}`}>FUSSGA</div>
         {!compact && <div className="mt-0.5 font-sans text-[9px] font-semibold tracking-[0.22em]">FUSSGA AGROFOODS</div>}
       </div>
       <Leaf className={compact ? "h-4 w-4" : "h-6 w-6"} />

@@ -398,6 +398,8 @@ export function ReportView({ model }: { model: ReportModel }) {
     ? "Levent KÖKLÜ with Amir Rashed · Levent KÖKLÜ ve Amir Rashed ile"
     : rosterFor(model).map((p) => personName(model.variant, p).primary).join(" + ");
 
+  const hasNotes = Boolean(client.notes && client.notes.trim());
+  const hasCheck = Boolean(client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources));
   const infoRows: InfoRow[] = [
     { label: copy.company, value: client.company, span: true },
     { label: copy.name, value: client.fullName },
@@ -472,14 +474,18 @@ export function ReportView({ model }: { model: ReportModel }) {
             <OrderTable model={model} rows={firstRows} startIndex={0} />
           </div>
 
-          {/* Preferences / notes + company check */}
-          <div style={{ flex: 1, display: "grid", gridTemplateColumns: client.deepCheck && (client.deepCheck.color || client.deepCheck.notes) ? "1.3fr 1fr" : "1fr", gap: "4mm" }}>
-            <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, minHeight: "22mm" }}>
-              <LabelStack label={b.preferences} />
-              <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes || "—"}</div>
+          {/* Preferences / notes + company check: sized to content, hidden when empty. */}
+          {hasNotes || hasCheck ? (
+            <div style={{ display: "grid", gridTemplateColumns: hasNotes && hasCheck ? "1.3fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
+              {hasNotes && (
+                <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream }}>
+                  <LabelStack label={b.preferences} />
+                  <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes}</div>
+                </div>
+              )}
+              {hasCheck ? <CompanyCheck model={model} /> : null}
             </div>
-            {client.deepCheck && (client.deepCheck.color || client.deepCheck.notes) ? <CompanyCheck model={model} /> : null}
-          </div>
+          ) : null}
         </div>
         <Footer model={model} page={1} pages={pages} />
       </Sheet>

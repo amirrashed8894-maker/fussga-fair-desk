@@ -11,7 +11,12 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export async function compressImage(blob: Blob, maxEdge = 1600, quality = 0.86): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  } catch {
+    bitmap = await createImageBitmap(blob);
+  }
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));

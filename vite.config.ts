@@ -29,7 +29,7 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,ttf,wasm,gz}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,ttf,wasm,gz,json}"],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/tesseract\//, /^\/tessdata\//, /^\/fonts\//, /^\/team\//, /^\/brand\//],

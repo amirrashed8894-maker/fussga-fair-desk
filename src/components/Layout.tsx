@@ -42,7 +42,7 @@ function LanguageToggle({ compact = false }: { compact?: boolean }) {
           type="button"
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
-          className={`min-h-9 rounded-full px-3 font-semibold transition ${lang === code ? "bg-gold-300 text-crimson-950" : "text-gold-100/85 hover:text-white"}`}
+          className={`min-h-9 rounded-full px-2.5 font-semibold transition min-[400px]:px-3 ${lang === code ? "bg-gold-300 text-crimson-950" : "text-gold-100/85 hover:text-white"}`}
         >
           {langLabel[code]}
         </button>
@@ -183,19 +183,23 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <div className="lg:pr-72">
         <header className="app-chrome sticky top-0 z-30 border-b border-crimson-900/10 bg-crimson-800/95 text-gold-100 backdrop-blur" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-          <div dir="ltr" className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
+          <div dir="ltr" className="mx-auto flex max-w-4xl items-center gap-2 px-3 py-3 min-[400px]:gap-3 min-[400px]:px-4">
             {!isHome ? (
               <button
                 type="button"
                 onClick={() => navigate(backTarget)}
-                className="shrink-0 rounded-full border border-gold-300/40 px-3 py-1 text-xs font-semibold"
+                className="shrink-0 rounded-full border border-gold-300/40 px-2.5 py-1 text-xs font-semibold min-[400px]:px-3"
               >
                 {t.back}
               </button>
             ) : null}
-            <Link to="/" className="min-w-0 shrink overflow-hidden lg:hidden" aria-label={t.home}>
-              <Logo compact={!isHome} />
-            </Link>
+            {/* Logo always visible; flags sit beside it (never replace it). */}
+            <div className="flex shrink-0 items-center gap-2 lg:hidden">
+              <Link to="/" className="shrink-0" aria-label={t.home}>
+                <Logo compact={!isHome} />
+              </Link>
+              <FlagPair size="h-3 min-[360px]:h-3.5 min-[420px]:h-4" className="shrink-0" />
+            </div>
             {profileName && (
               <Link to={`/${profile}`} className="hidden items-center gap-2 rounded-full bg-white/10 px-2 py-1 text-xs font-semibold lg:inline-flex">
                 <img src={teamPhoto(profileName.photos[0])} alt="" className="h-6 w-6 rounded-full object-cover" />
@@ -204,14 +208,14 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
             <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               {/* Non-home pages have a Back button: hide header flags on narrow phones (hero keeps its flags). */}
-              <FlagPair size="h-4 sm:h-5" className={`me-0.5 ${isHome ? "" : "hidden min-[420px]:inline-flex"}`} />
+              <FlagPair size="h-4 sm:h-5" className="me-0.5 hidden lg:inline-flex" />
               <div className="lg:hidden"><LanguageToggle compact /></div>
               <button
                 type="button"
                 aria-label={t.menu}
                 aria-expanded={drawer}
                 onClick={() => setDrawer(true)}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-gold-300/50 lg:hidden"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-gold-300/50 min-[375px]:h-10 min-[375px]:w-10 lg:hidden"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>

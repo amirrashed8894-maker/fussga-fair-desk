@@ -263,7 +263,16 @@ function isLikelyName(line: string) {
 }
 
 export function parseCardText(raw: string): ParsedCard {
-  const text = normalizeDigits(raw).replace(/\r/g, "");
+  const text = normalizeDigits(raw)
+    .replace(/\r/g, "")
+    // Invisible bidi marks inserted by OCR around mixed-direction text.
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    // A single stray Arabic letter at the end of a Latin line (noise from the mixed model).
+    .split("\n")
+    .map((line) => (/[A-Za-z]{4}/.test(line) && !/[\u0600-\u06FF]{2}/.test(line) ? line.replace(/\s+[\u0600-\u06FF]\s*$/, "") : line))
+    .join("\n")
+    // "domain, com" / "domain. com" -> "domain.com"
+    .replace(/([a-z0-9-])[,.]\s+(com|net|org|eg|sa|ae|tr|de|uk|co)\b/gi, "$1.$2");
   const lines = text
     .split("\n")
     .map((line) => line.replace(/[ \t]+/g, " ").trim())

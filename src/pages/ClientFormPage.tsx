@@ -10,12 +10,14 @@ import { resolveFair } from "../lib/fairs";
 import type { RiskColor } from "../lib/types";
 import { OrderEditor, withSnapshots } from "../components/OrderEditor";
 import { ChipInput } from "../components/ChipInput";
+import { ComboBox, type ComboOption } from "../components/ComboBox";
+import { countryFromPhone, countryName, findCountryEntry, flagEmoji, loadPorts, sortedCountries, type PortEntry } from "../lib/geo";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
 import { useI18n } from "../lib/i18n";
 import { compressImage } from "../lib/images";
 import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
-import { recognizeCard } from "../lib/ocr";
+import { OcrTimeoutError, recognizeCard, warmUpOcr } from "../lib/ocr";
 import { parseCardText, type ParsedCard } from "../lib/parseCard";
 import type { Client, ClientType, Interest, OrderLine, Product } from "../lib/types";
 import { mergeProducts } from "../lib/products";
@@ -109,10 +111,38 @@ export function ClientFormPage() {
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [ready, setReady] = useState(!clientId);
   const [status, setStatus] = useState("");
+  const [ocrProblem, setOcrProblem] = useState("");
+  const [ocrPct, setOcrPct] = useState(0);
   const [error, setError] = useState("");
   const [parsed, setParsed] = useState<ParsedCard | null>(null);
   const [cameraFor, setCameraFor] = useState<"front" | "back" | null>(null);
   const loaded = useRef(false);
+
+  // Country / destination-port dropdowns (ISO countries; UN/LOCODE seaports filtered by country).
+  const geoLang = lang === "ar" ? "ar" : lang === "tr" ? "tr" : "en";
+  const countryEntry = findCountryEntry(draft.country);
+  const countryOptions = useMemo<ComboOption[]>(
+    () => sortedCountries(geoLang).map((c) => ({ key: c.c, label: countryName(c, geoLang), prefix: flagEmoji(c.c), hint: c.dial ? `+${c.dial}` : undefined, search: `${c.en} ${c.ar} ${c.tr} ${c.c}` })),
+    [geoLang],
+  );
+  const [portsByCountry, setPortsByCountry] = useState<Record<string, PortEntry[]> | null>(null);
+  const [portsLoading, setPortsLoading] = useState(false);
+  useEffect(() => {
+    if (portsByCountry) return;
+    setPortsLoading(true);
+    void loadPorts().then((data) => { setPortsByCountry(data); setPortsLoading(false); });
+  }, [portsByCountry]);
+  const portOptions = useMemo<ComboOption[]>(() => {
+    const list = countryEntry && portsByCountry ? portsByCountry[countryEntry.c] ?? [] : [];
+    return list.map(([code, name]) => ({ key: `${countryEntry?.c}${code}`, label: name, hint: `${countryEntry?.c}${code}` }));
+  }, [countryEntry, portsByCountry]);
+
+  // Auto-pick the country from an international phone code while the country is still empty.
+  useEffect(() => {
+    if (draft.country.trim()) return;
+    const hit = countryFromPhone(draft.mobile) ?? countryFromPhone(draft.phone) ?? countryFromPhone(draft.whatsapp);
+    if (hit) setDraft((current) => (current.country.trim() ? current : { ...current, country: countryName(hit, geoLang) }));
+  }, [draft.mobile, draft.phone, draft.whatsapp, draft.country, geoLang]);
 
   useEffect(() => {
     if (!clientId || loaded.current || !existing || !existingOrders) return;
@@ -138,30 +168,57 @@ export function ClientFormPage() {
   async function onFile(which: "front" | "back", file: File | null) {
     if (!file) return;
     setError("");
-    const image = await compressImage(file);
+    let image: Blob;
+    try {
+      image = await compressImage(file);
+    } catch {
+      image = file; // e.g. a format the canvas path can't decode: keep the original
+    }
     if (which === "front") setFront(image);
     else setBack(image);
     if (which === "front") await runOcr(image);
   }
 
+  const ocrRun = useRef(0);
+  useEffect(() => { warmUpOcr(); }, []);
+
   async function runOcr(source: StoredBinary) {
     const image = toBlob(source);
     if (!image) return;
-    setStatus(t.reading);
+    const run = ++ocrRun.current;
+    setOcrProblem("");
+    setStatus(`${t.reading} 0%`);
+    setOcrPct(0);
     setError("");
     try {
       const text = await recognizeCard(image, (update) => {
-        const pct = Math.round((update.progress || 0) * 100);
-        setStatus(`${t.reading} ${pct ? `${pct}%` : update.status}`);
+        if (run !== ocrRun.current) return;
+        // Map engine stages onto one overall percentage that only moves forward.
+        const p = Math.max(0, Math.min(1, update.progress || 0));
+        const st = update.status;
+        let pct = 0;
+        let step = "";
+        if (/loading tesseract core/.test(st)) { pct = p * 10; step = t.ocrStepEngine; }
+        else if (/initializing tesseract/.test(st)) { pct = 10 + p * 10; step = t.ocrStepEngine; }
+        else if (/loading language/.test(st)) { pct = 20 + p * 15; step = t.ocrStepLanguages; }
+        else if (/initializing api/.test(st)) { pct = 35 + p * 5; step = t.ocrStepLanguages; }
+        else if (/recognizing/.test(st)) { pct = 40 + p * 58; step = t.ocrStepReading; }
+        else if (/preparing/.test(st)) { pct = 38; step = t.ocrStepPreparing; }
+        const rounded = Math.round(pct);
+        setOcrPct((current) => Math.max(current, rounded));
+        setStatus(`${t.reading} ${step ? `${step} · ` : ""}${rounded}%`);
       });
+      if (run !== ocrRun.current) return;
       const next = parseCardText(text);
       setParsed(next);
       setDraft((current) => ({ ...overlayDraft(current, next, "empty"), ocrText: text }));
       setStatus("");
+      if (!text.trim()) setOcrProblem(t.ocrFailed);
     } catch (reason) {
-      console.error(reason);
+      if (run !== ocrRun.current) return;
+      if (!(reason instanceof OcrTimeoutError)) console.error(reason);
       setStatus("");
-      setError(t.ocrFailed);
+      setOcrProblem(reason instanceof OcrTimeoutError ? t.ocrTimeout : t.ocrFailed);
     }
   }
 
@@ -259,12 +316,31 @@ export function ClientFormPage() {
       <h1 className="font-serif text-4xl text-crimson-800">{clientId ? t.editClient : t.newClient}</h1>
       <section className="space-y-3 rounded-3xl bg-white p-4">
         <h2 className="font-serif text-2xl text-crimson-800">{t.businessCard}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <CardSlot label={t.front} url={frontUrl} onFile={(file) => void onFile("front", file)} onCamera={() => setCameraFor("front")} cameraLabel={t.camera} uploadLabel={t.upload} empty={t.noCard} />
-          <CardSlot label={t.cardBack} url={backUrl} onFile={(file) => void onFile("back", file)} onCamera={() => setCameraFor("back")} cameraLabel={t.camera} uploadLabel={t.upload} empty={t.optional} />
-        </div>
-        {front && <Button type="button" variant="ghost" onClick={() => void runOcr(front)}>{t.readCard}</Button>}
-        {status && <p className="text-sm font-semibold text-crimson-800">{status}</p>}
+        <CardSlot label={t.front} url={frontUrl} onFile={(file) => void onFile("front", file)} onCamera={() => setCameraFor("front")} cameraLabel={t.camera} uploadLabel={t.upload} empty={t.noCard} />
+        <details className="rounded-2xl border border-crimson-900/10 bg-white" data-testid="back-card-details" open={back ? true : undefined}>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-crimson-900/70">{t.cardBackOptional}</summary>
+          <div className="px-3 pb-3">
+            <CardSlot label={t.cardBack} url={backUrl} onFile={(file) => void onFile("back", file)} onCamera={() => setCameraFor("back")} cameraLabel={t.camera} uploadLabel={t.upload} empty={t.optional} />
+          </div>
+        </details>
+        {front && !status && <Button type="button" variant="ghost" onClick={() => void runOcr(front)}>{t.readCard}</Button>}
+        {status && (
+          <div className="rounded-2xl bg-cream p-3" data-testid="ocr-status" role="status" aria-live="polite">
+            <p className="text-sm font-semibold text-crimson-800">{status}</p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-crimson-900/10">
+              <div className="h-full rounded-full bg-crimson-700 transition-all" style={{ width: `${ocrPct}%` }} />
+            </div>
+          </div>
+        )}
+        {ocrProblem && !status && (
+          <div className="rounded-2xl border border-crimson-700/30 bg-cream p-3" data-testid="ocr-error" role="alert">
+            <p className="text-sm font-semibold text-crimson-700">{ocrProblem}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {front && <Button type="button" onClick={() => void runOcr(front)}>{t.ocrRetry}</Button>}
+              <Button type="button" variant="ghost" onClick={() => { setOcrProblem(""); document.querySelector<HTMLInputElement>('input[data-identity="company"]')?.focus(); }}>{t.ocrFillManually}</Button>
+            </div>
+          </div>
+        )}
         {error && <p className="text-sm font-semibold text-crimson-700">{error}</p>}
         {draft.ocrText && (
           <details className="rounded-2xl bg-cream p-3 text-sm">
@@ -313,8 +389,30 @@ export function ClientFormPage() {
 <Field label={t.emails}><TextInput value={draft.emails} onChange={(event) => setDraft({ ...draft, emails: event.target.value })} /></Field>
 <Field label={t.website}><TextInput value={draft.website} onChange={(event) => setDraft({ ...draft, website: event.target.value })} /></Field>
 <div className="sm:col-span-2"><Field label={t.address}><TextInput value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></Field></div>
-        <Field label={t.country}><TextInput value={draft.country} onChange={(event) => setDraft({ ...draft, country: event.target.value })} /></Field>
-        <Field label={t.destinationPort}><TextInput value={draft.destinationPort ?? ""} onChange={(event) => setDraft({ ...draft, destinationPort: event.target.value })} /></Field>
+        <div>
+          <span className="mb-1 block text-xs font-semibold tracking-wide text-crimson-900/70">{t.country}</span>
+          <ComboBox
+            value={draft.country}
+            ariaLabel={t.country}
+            prefix={countryEntry ? flagEmoji(countryEntry.c) : undefined}
+            options={countryOptions}
+            placeholder={t.searchCountry}
+            emptyText={t.noMatchFreeText}
+            onChange={(value) => setDraft((current) => ({ ...current, country: value }))}
+          />
+        </div>
+        <div>
+          <span className="mb-1 block text-xs font-semibold tracking-wide text-crimson-900/70">{t.destinationPort}</span>
+          <ComboBox
+            value={draft.destinationPort ?? ""}
+            ariaLabel={t.destinationPort}
+            options={portOptions}
+            loading={portsLoading}
+            placeholder={countryEntry ? t.searchPort : t.portFreeText}
+            emptyText={t.noMatchFreeText}
+            onChange={(value) => setDraft((current) => ({ ...current, destinationPort: value }))}
+          />
+        </div>
         <div className="sm:col-span-2">
           <Field label={t.suppliersEgypt}>
             <ChipInput values={draft.suppliersEgypt ?? []} onChange={(values) => setDraft({ ...draft, suppliersEgypt: values })} placeholder={t.suppliersPlaceholder} addLabel={t.add} removeLabel={t.remove} />
