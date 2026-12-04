@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { starterCatalog } from "../data/catalog";
+import { officialCatalog } from "../data/catalog";
 import { uid } from "./db";
 import type { Named, Product } from "./types";
 
@@ -173,7 +173,7 @@ function csvCell(value: string) {
 }
 
 export function templateCsv() {
-  const sample = starterCatalog[0];
+  const sample = officialCatalog[0];
   return catalogToCsv([{
     id: "template",
     category: sample.category,

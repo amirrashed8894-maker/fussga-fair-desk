@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Button, EmptyState } from "../components/ui";
 import { db } from "../lib/db";
 import { downloadBlob } from "../lib/images";
+import { toBlob } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 
 export function ReportsPage() {
@@ -26,7 +27,7 @@ export function ReportsPage() {
               <p className="mt-1 text-xs font-semibold text-crimson-800">{report.variant === "levent" ? t.variantLevent : t.variantRana}</p>
               <p className="text-xs text-crimson-900/50">{new Date(report.createdAt).toLocaleString()}</p>
               <div className="mt-3 flex gap-2">
-                <Button type="button" onClick={() => downloadBlob(report.pdf, report.fileName)}>{t.download}</Button>
+                <Button type="button" onClick={() => { const blob = toBlob(report.pdf); if (blob) downloadBlob(blob, report.fileName); }}>{t.download}</Button>
                 <Button type="button" variant="danger" onClick={() => void db.reports.delete(report.id)}>{t.delete}</Button>
               </div>
             </article>

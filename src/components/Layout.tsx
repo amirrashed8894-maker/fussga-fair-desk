@@ -2,7 +2,7 @@ import { Link, useLocation, useMatch } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Logo } from "./Logo";
-import { FOOD_AFRICA_ID } from "../data/officialFairs";
+import { featuredFairId } from "../lib/fairs";
 import { db } from "../lib/db";
 import { useI18n } from "../lib/i18n";
 
@@ -13,8 +13,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const fairId = fair?.params.fairId;
   const onForm = /\/client\/new$|\/edit$/.test(location.pathname);
   const fairs = useLiveQuery(() => db.fairs.toArray(), []);
-  const featuredId = fairs?.find((fair) => fair.id === FOOD_AFRICA_ID || fair.key === FOOD_AFRICA_ID)?.id
-    ?? fairs?.[0]?.id;
+  const featuredId = featuredFairId(fairs ?? []);
   const clientFairId = fairId || featuredId;
   const [online, setOnline] = useState(navigator.onLine);
 
@@ -59,7 +58,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className={`mx-auto max-w-3xl px-4 py-5 ${onForm ? "pb-28" : "pb-28"}`}>{children}</main>
-      {!onForm && clientFairId && (
+      {!onForm && clientFairId && location.pathname !== "/" && (
         <Link
           to={`/fair/${clientFairId}/client/new`}
           className="fixed bottom-20 end-4 z-40 flex h-14 items-center gap-2 rounded-full bg-gold-300 px-4 text-sm font-semibold text-crimson-950 shadow-lg"

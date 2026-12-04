@@ -1,7 +1,8 @@
-import { starterCatalog } from "../data/catalog";
+import { CATALOG_VERSION, legacyAliases, legacyStarterNames, officialCatalog, type SeedNamed } from "../data/catalog";
 import { officialFairs, type OfficialFair } from "../data/officialFairs";
-import { db, uid } from "./db";
-import type { CompanyProfile, Fair, Product, TeamMember } from "./types";
+import { db } from "./db";
+import type { CompanyProfile, Fair, Named, Product, TeamMember } from "./types";
+import { hasBinary, toDataUrl } from "./binary";
 
 export const defaultCompany = (): CompanyProfile => ({
   nameEn: "FUSSGA Agrofoods",
@@ -47,31 +48,37 @@ export const defaultTeam = (): TeamMember[] => [
   },
 ];
 
-async function loadPhoto(file: string): Promise<Blob | null> {
+async function loadPhoto(file: string): Promise<string | null> {
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}team/${file}`);
     if (!res.ok) return null;
-    return await res.blob();
+    return await toDataUrl(await res.blob());
   } catch {
     return null;
   }
 }
 
 function isUploaded(member: TeamMember) {
-  return member.photoSource === "upload" && member.photo instanceof Blob && member.photo.size > 0;
+  return member.photoSource === "upload" && hasBinary(member.photo);
 }
 
+/** Bundled portraits are stored as data: URL strings (Blobs cannot be written to IndexedDB on iOS Safari). */
 async function withBundledPhotos(team: TeamMember[]) {
   const files: Record<string, string> = { amir: "amir.jpg", levent: "levent.jpg", rana: "rana.jpg" };
   let changed = false;
   const next = await Promise.all(team.map(async (member) => {
-    if (isUploaded(member)) return member;
+    let current = member;
+    if (current.photo != null && typeof current.photo !== "string") {
+      const converted = await toDataUrl(current.photo);
+      current = { ...current, photo: converted };
+      changed = true;
+    }
+    if (isUploaded(current)) return current;
+    if (typeof current.photo === "string" && current.photo.startsWith("data:") && current.photoSource === "default") return current;
     const photo = await loadPhoto(files[member.id]);
-    if (!photo || photo.size === 0) return { ...member, photoSource: member.photoSource ?? "default" };
-    const sameSize = member.photo instanceof Blob && member.photo.size === photo.size && member.photoSource === "default";
-    if (sameSize) return member;
+    if (!photo) return { ...current, photoSource: current.photoSource ?? "default" };
     changed = true;
-    return { ...member, photo, photoSource: "default" as const };
+    return { ...current, photo, photoSource: "default" as const };
   }));
   return { team: next, changed };
 }
@@ -113,38 +120,131 @@ export async function ensureOfficialFairs() {
   }
 }
 
-async function ensureCatalog() {
-  const count = await db.products.count();
-  if (count > 0) return;
-  const products: Product[] = starterCatalog.map((item) => ({
-    id: uid(),
-    category: item.category,
-    en: item.en,
-    ar: item.ar,
-    tr: item.tr,
-    varieties: item.varieties.map((v) => ({ ...v, id: uid() })),
-    packings: item.packings.map((v) => ({ ...v, id: uid() })),
-    grades: item.grades.map((v) => ({ ...v, id: uid() })),
-    sizes: item.sizes.map((v) => ({ ...v, id: uid() })),
-  }));
-  await db.products.bulkAdd(products);
+const norm = (value: string | undefined) => (value ?? "").trim().toLowerCase();
+
+function toNamed(items: SeedNamed[]): Named[] {
+  return items.map((item) => ({ id: item.key, en: item.en, ar: item.ar, tr: item.tr }));
 }
 
-export async function ensureSeed() {
-  if (navigator.storage?.persist) {
-    navigator.storage.persist().catch(() => undefined);
+/** Add official options that are missing (matched by English text); keep everything the user added. */
+function mergeNamed(existing: Named[] | undefined, official: SeedNamed[]): Named[] {
+  const list = [...(existing ?? [])];
+  for (const item of official) {
+    if (!list.some((row) => norm(row.en) === norm(item.en) || row.id === item.key)) {
+      list.push({ id: item.key, en: item.en, ar: item.ar, tr: item.tr });
+    }
   }
+  return list;
+}
+
+/**
+ * Idempotent catalog upsert: inserts Amir's official products if missing, refreshes their
+ * official options, adopts matching legacy starter rows (keeps their ids), and hides the
+ * other old placeholder starter items (never deletes anything).
+ */
+export async function ensureOfficialCatalog() {
   await db.open();
-  await ensureOfficialFairs();
-  await ensureCatalog();
+  const products = await db.products.toArray();
+  const versionRow = await db.settings.get("catalogVersion");
+  const version = typeof versionRow?.value === "number" ? versionRow.value : 0;
+  const migrating = version < CATALOG_VERSION;
+  const claimed = new Set<string>();
+
+  for (const spec of officialCatalog) {
+    let found = products.find((product) => product.catalogKey === spec.key);
+    if (!found) {
+      const aliases = [spec.en, ...(legacyAliases[spec.key] ?? [])].map(norm);
+      found = products.find((product) => !claimed.has(product.id) && !product.catalogKey
+        && product.category === spec.category && aliases.includes(norm(product.en)));
+    }
+    if (!found) {
+      const created: Product = {
+        id: spec.key,
+        catalogKey: spec.key,
+        category: spec.category,
+        en: spec.en,
+        ar: spec.ar,
+        tr: spec.tr,
+        varieties: toNamed(spec.varieties),
+        packings: toNamed(spec.packings),
+        grades: toNamed(spec.grades),
+        sizes: toNamed(spec.sizes),
+        sizeMode: spec.sizeMode ?? "list",
+      };
+      await db.products.put(created);
+      products.push(created);
+      claimed.add(created.id);
+      continue;
+    }
+    claimed.add(found.id);
+    const adopted = found.catalogKey !== spec.key;
+    const next: Product = { ...found, catalogKey: spec.key, sizeMode: spec.sizeMode ?? found.sizeMode ?? "list" };
+    if (adopted && migrating) {
+      // One-time upgrade of a legacy placeholder row to the official product definition.
+      next.en = spec.en;
+      next.ar = spec.ar;
+      next.tr = spec.tr;
+      next.packings = toNamed(spec.packings);
+      next.grades = toNamed(spec.grades);
+      next.sizes = toNamed(spec.sizes);
+      next.varieties = toNamed(spec.varieties);
+      next.retired = false;
+    } else {
+      next.packings = mergeNamed(found.packings, spec.packings);
+      next.grades = mergeNamed(found.grades, spec.grades);
+      next.sizes = mergeNamed(found.sizes, spec.sizes);
+      next.varieties = mergeNamed(found.varieties, spec.varieties);
+    }
+    if (JSON.stringify(next) !== JSON.stringify(found)) await db.products.put(next);
+  }
+
+  if (migrating) {
+    for (const product of products) {
+      if (product.catalogKey || claimed.has(product.id) || product.retired) continue;
+      const legacy = legacyStarterNames.some((item) => item.category === product.category && norm(item.en) === norm(product.en));
+      if (legacy) await db.products.update(product.id, { retired: true });
+    }
+    await db.settings.put({ key: "catalogVersion", value: CATALOG_VERSION });
+  }
+}
+
+async function ensureCompany() {
   const company = await db.settings.get("company");
   if (!company?.value) await db.settings.put({ key: "company", value: defaultCompany() });
+}
+
+async function ensureTeam() {
   const team = await readTeam();
   const filled = await withBundledPhotos(team);
   if (filled.changed || !(await db.settings.get("team"))) {
     await db.settings.put({ key: "team", value: filled.team });
   }
-  await db.settings.put({ key: "seeded", value: true });
+}
+
+/**
+ * Runs every seed step independently. A failure in one step (e.g. photos) can never
+ * block the fairs or catalog. Resolves even if IndexedDB is unavailable.
+ */
+export async function ensureSeed() {
+  try {
+    if (navigator.storage?.persist) navigator.storage.persist().catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+  const steps: [string, () => Promise<unknown>][] = [
+    ["open", () => db.open()],
+    ["fairs", () => ensureOfficialFairs()],
+    ["catalog", () => ensureOfficialCatalog()],
+    ["company", () => ensureCompany()],
+    ["team", () => ensureTeam()],
+  ];
+  for (const [name, step] of steps) {
+    try {
+      await step();
+    } catch (error) {
+      console.warn(`[seed] ${name} failed`, error);
+    }
+  }
 }
 
 export async function readCompany() {

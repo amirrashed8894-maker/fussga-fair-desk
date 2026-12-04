@@ -5,6 +5,9 @@ import { ReportModal } from "../components/ReportModal";
 import { Badge, Button, EmptyState } from "../components/ui";
 import { buildReportModel } from "../lib/buildReport";
 import { db } from "../lib/db";
+import { resolveFair } from "../lib/fairs";
+import { mmRangeText } from "../lib/sizeText";
+import { previewUrl, revokePreviewUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import type { ReportModel } from "../lib/report";
 import type { ReportVariant } from "../lib/types";
@@ -13,7 +16,8 @@ export function ClientPage() {
   const { fairId = "", clientId = "" } = useParams();
   const navigate = useNavigate();
   const { t } = useI18n();
-  const fair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
+  const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
+  const fair = resolveFair(storedFair, fairId);
   const client = useLiveQuery(() => db.clients.get(clientId), [clientId]);
   const orders = useLiveQuery(() => db.orders.where("clientId").equals(clientId).toArray(), [clientId]);
   const [model, setModel] = useState<ReportModel | null>(null);
@@ -25,13 +29,13 @@ export function ClientPage() {
       setFrontUrl(null);
       return;
     }
-    const url = URL.createObjectURL(client.cardFront);
+    const url = previewUrl(client.cardFront);
     setFrontUrl(url);
-    return () => URL.revokeObjectURL(url);
+    return () => revokePreviewUrl(url);
   }, [client]);
 
   if (!client || !fair || !orders) {
-    if (client === undefined || fair === undefined || orders === undefined) return <p>{t.loading}</p>;
+    if (client === undefined || (fair === undefined && storedFair === undefined) || orders === undefined) return <p>{t.loading}</p>;
     return <EmptyState title={t.clientMissing} body={t.savedLocal} />;
   }
 
@@ -103,7 +107,7 @@ export function ClientPage() {
           {orders.map((order) => (
             <article key={order.id} className="rounded-2xl bg-cream p-3 text-sm">
               <p className="font-semibold">{order.snapshot.productEn}{order.snapshot.productAr ? ` · ${order.snapshot.productAr}` : ""}</p>
-              <p className="text-crimson-900/70">{[order.snapshot.varietyEn, order.snapshot.packingEn, order.snapshot.gradeEn, order.snapshot.sizes.map((size) => size.en).join(", ")].filter(Boolean).join(" · ")}</p>
+              <p className="text-crimson-900/70">{[order.snapshot.varietyEn, order.snapshot.packingEn, order.snapshot.gradeEn, order.snapshot.sizes.map((size) => size.en).join(", "), mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")].filter(Boolean).join(" · ")}</p>
               <p>{[order.quantity, order.unit, order.price, order.currency, order.incoterm].filter(Boolean).join(" · ")}</p>
               <p className="text-crimson-900/70">{[order.port, order.period].filter(Boolean).join(" · ")}</p>
             </article>

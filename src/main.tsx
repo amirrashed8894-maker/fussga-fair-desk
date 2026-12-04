@@ -8,7 +8,15 @@ import "./index.css";
 function Boot() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    ensureSeed().finally(() => setReady(true));
+    // Never keep the user on the splash screen: show the app after 1.5 s even if IndexedDB is slow.
+    const timer = window.setTimeout(() => setReady(true), 1500);
+    ensureSeed()
+      .catch((error) => console.warn("[seed]", error))
+      .finally(() => {
+        window.clearTimeout(timer);
+        setReady(true);
+      });
+    return () => window.clearTimeout(timer);
   }, []);
   if (!ready) {
     return (

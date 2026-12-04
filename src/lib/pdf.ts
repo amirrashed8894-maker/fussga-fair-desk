@@ -1,54 +1,74 @@
-import { toCanvas } from "html-to-image";
 import { jsPDF } from "jspdf";
 
-let fontCssPromise: Promise<string> | null = null;
-
-async function fontDataUrl(path: string) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`Font missing: ${path}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  let binary = "";
-  const size = 0x8000;
-  for (let i = 0; i < bytes.length; i += size) binary += String.fromCharCode(...bytes.subarray(i, i + size));
-  return `data:font/ttf;base64,${btoa(binary)}`;
+/**
+ * Rasterise report sheets to PDF.
+ *
+ * On iPhone Safari / WebKit, html-to-image (SVG foreignObject) drops <img> and CSS
+ * background images from the sheet (team portraits and business-card photos came out as
+ * blank boxes), and it also drops images that sit outside the viewport in the scaled
+ * preview. html2canvas draws the DOM itself and renders those photos correctly, so it is
+ * the primary renderer. html-to-image is kept only as a fallback.
+ */
+function cloneForCapture(sheet: HTMLElement) {
+  const holder = document.createElement("div");
+  holder.setAttribute("aria-hidden", "true");
+  holder.style.cssText = "position:fixed;left:0;top:0;z-index:-1;pointer-events:none;background:#ffffff;";
+  const clone = sheet.cloneNode(true) as HTMLElement;
+  clone.style.transform = "none";
+  clone.style.margin = "0";
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+  return { holder, clone };
 }
 
-export function embeddedFontCss() {
-  if (!fontCssPromise) {
-    const base = import.meta.env.BASE_URL;
-    fontCssPromise = (async () => {
-      const [regular, semi, bold, latin, serif] = await Promise.all([
-        fontDataUrl(`${base}fonts/IBMPlexSansArabic-Regular.ttf`),
-        fontDataUrl(`${base}fonts/IBMPlexSansArabic-SemiBold.ttf`),
-        fontDataUrl(`${base}fonts/IBMPlexSansArabic-Bold.ttf`),
-        fontDataUrl(`${base}fonts/IBMPlexSans-wght.ttf`),
-        fontDataUrl(`${base}fonts/CormorantGaramond-wght.ttf`),
-      ]);
-      return `
-        @font-face { font-family: "IBM Plex Sans Arabic"; src: url("${regular}") format("truetype"); font-weight: 400; font-style: normal; }
-        @font-face { font-family: "IBM Plex Sans Arabic"; src: url("${semi}") format("truetype"); font-weight: 600; font-style: normal; }
-        @font-face { font-family: "IBM Plex Sans Arabic"; src: url("${bold}") format("truetype"); font-weight: 700; font-style: normal; }
-        @font-face { font-family: "IBM Plex Sans"; src: url("${latin}") format("truetype"); font-weight: 100 700; font-style: normal; }
-        @font-face { font-family: "Cormorant Garamond"; src: url("${serif}") format("truetype"); font-weight: 400 700; font-style: normal; }
-      `;
-    })().catch((error) => {
-      fontCssPromise = null;
-      throw error;
-    });
+async function waitForImages(root: HTMLElement) {
+  const images = [...root.querySelectorAll("img")];
+  await Promise.all(images.map((img) => (img.decode ? img.decode().catch(() => undefined) : Promise.resolve())));
+  if (document.fonts?.ready) await document.fonts.ready.catch(() => undefined);
+}
+
+async function renderWithHtml2Canvas(clone: HTMLElement) {
+  const { default: html2canvas } = await import("html2canvas");
+  return html2canvas(clone, {
+    scale: 2,
+    backgroundColor: "#ffffff",
+    useCORS: true,
+    logging: false,
+    width: clone.offsetWidth,
+    height: clone.offsetHeight,
+    windowWidth: Math.max(clone.offsetWidth, window.innerWidth),
+    windowHeight: Math.max(clone.offsetHeight, window.innerHeight),
+  });
+}
+
+async function renderWithHtmlToImage(clone: HTMLElement) {
+  const { toCanvas } = await import("html-to-image");
+  for (let warm = 0; warm < 2; warm += 1) {
+    try {
+      await toCanvas(clone, { pixelRatio: 1, backgroundColor: "#ffffff", cacheBust: false });
+    } catch {
+      /* warm-up only */
+    }
   }
-  return fontCssPromise;
+  return toCanvas(clone, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: false });
 }
 
 export async function sheetsToPdf(sheets: HTMLElement[]) {
-  const fontEmbedCSS = await embeddedFontCss();
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
   for (let index = 0; index < sheets.length; index += 1) {
-    const canvas = await toCanvas(sheets[index], {
-      pixelRatio: 2,
-      backgroundColor: "#ffffff",
-      fontEmbedCSS,
-      cacheBust: true,
-    });
+    const { holder, clone } = cloneForCapture(sheets[index]);
+    let canvas: HTMLCanvasElement;
+    try {
+      await waitForImages(clone);
+      try {
+        canvas = await renderWithHtml2Canvas(clone);
+      } catch (error) {
+        console.warn("[pdf] html2canvas failed, falling back to html-to-image", error);
+        canvas = await renderWithHtmlToImage(clone);
+      }
+    } finally {
+      holder.remove();
+    }
     const image = canvas.toDataURL("image/jpeg", 0.92);
     if (index > 0) pdf.addPage();
     pdf.addImage(image, "JPEG", 0, 0, 210, 297);

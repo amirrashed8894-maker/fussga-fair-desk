@@ -24,4 +24,11 @@ export class FussgaDB extends Dexie {
 
 export const db = new FussgaDB();
 
-export const uid = () => crypto.randomUUID();
+export const uid = () => {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {
+    /* fall through */
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+};

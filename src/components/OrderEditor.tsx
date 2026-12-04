@@ -1,4 +1,5 @@
 import { useI18n } from "../lib/i18n";
+import { officialCatalog } from "../data/catalog";
 import { emptySnapshot, type OrderLine, type Product } from "../lib/types";
 import { uid } from "../lib/db";
 import { Button, Field, SelectInput, TextInput } from "./ui";
@@ -41,8 +42,15 @@ export function OrderEditor({
   clientId: string;
 }) {
   const { t, lang } = useI18n();
-  const fresh = products.filter((product) => product.category === "fresh");
-  const frozen = products.filter((product) => product.category === "frozen");
+  // Retired = old placeholder starter items; still shown if a saved line already uses one.
+  const visible = products.filter((product) => !product.retired || lines.some((line) => line.productId === product.id));
+  const officialIndex = (product: Product) => {
+    const index = officialCatalog.findIndex((spec) => spec.key === product.catalogKey);
+    return index === -1 ? officialCatalog.length : index;
+  };
+  const byOfficial = (a: Product, b: Product) => officialIndex(a) - officialIndex(b);
+  const fresh = visible.filter((product) => product.category === "fresh").sort(byOfficial);
+  const frozen = visible.filter((product) => product.category === "frozen").sort(byOfficial);
 
   function update(id: string, patch: Partial<OrderLine>) {
     onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)));
@@ -72,7 +80,7 @@ export function OrderEditor({
             <Field label={t.product}>
               <SelectInput
                 value={line.productId}
-                onChange={(event) => update(line.id, { productId: event.target.value, varietyId: "", packingId: "", gradeId: "", sizeIds: [] })}
+                onChange={(event) => update(line.id, { productId: event.target.value, varietyId: "", packingId: "", gradeId: "", sizeIds: [], sizeMinMm: "", sizeMaxMm: "" })}
               >
                 <option value="">{t.select}</option>
                 <optgroup label={t.fresh}>
@@ -103,23 +111,46 @@ export function OrderEditor({
                 </SelectInput>
               </Field>
             </div>
-            <Field label={t.sizes} hint={t.sizeHint}>
-              <div className="flex flex-wrap gap-2">
-                {(product?.sizes ?? []).map((size) => {
-                  const on = line.sizeIds.includes(size.id);
-                  return (
-                    <button
-                      key={size.id}
-                      type="button"
-                      onClick={() => update(line.id, { sizeIds: on ? line.sizeIds.filter((id) => id !== size.id) : [...line.sizeIds, size.id] })}
-                      className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-crimson-800 bg-crimson-800 text-gold-100" : "border-crimson-900/15 bg-cream"}`}
-                    >
-                      {label(size)}
-                    </button>
-                  );
-                })}
-              </div>
-            </Field>
+            {product && (product.sizeMode === "range" || line.sizeMinMm || line.sizeMaxMm) ? (
+              <Field label={t.sizeRange}>
+                <div className="grid grid-cols-2 gap-2" dir="ltr">
+                  <TextInput
+                    value={line.sizeMinMm ?? ""}
+                    onChange={(event) => update(line.id, { sizeMinMm: event.target.value })}
+                    inputMode="decimal"
+                    placeholder={t.sizeFrom}
+                    aria-label={t.sizeFrom}
+                  />
+                  <TextInput
+                    value={line.sizeMaxMm ?? ""}
+                    onChange={(event) => update(line.id, { sizeMaxMm: event.target.value })}
+                    inputMode="decimal"
+                    placeholder={t.sizeTo}
+                    aria-label={t.sizeTo}
+                  />
+                </div>
+              </Field>
+            ) : null}
+            {(!product || product.sizeMode !== "range") && (product?.sizes.length ?? 0) > 0 && (
+              <Field label={t.sizes} hint={t.sizeHint}>
+                <div className="flex flex-wrap gap-2" dir="ltr">
+                  {(product?.sizes ?? []).map((size) => {
+                    const on = line.sizeIds.includes(size.id);
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => update(line.id, { sizeIds: on ? line.sizeIds.filter((id) => id !== size.id) : [...line.sizeIds, size.id] })}
+                        className={`min-h-11 min-w-12 rounded-full border px-4 py-1.5 text-base font-semibold ${on ? "border-crimson-800 bg-crimson-800 text-gold-100" : "border-crimson-900/15 bg-cream"}`}
+                      >
+                        {label(size)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t.quantity}>
                 <TextInput value={line.quantity} onChange={(event) => update(line.id, { quantity: event.target.value })} inputMode="decimal" />
@@ -191,6 +222,8 @@ export function withSnapshots(lines: OrderLine[], products: Product[]) {
         gradeAr: grade?.ar ?? "",
         gradeTr: grade?.tr ?? "",
         sizes: sizes.map((size) => ({ en: size.en, ar: size.ar, tr: size.tr })),
+        sizeMinMm: (line.sizeMinMm ?? "").trim(),
+        sizeMaxMm: (line.sizeMaxMm ?? "").trim(),
       },
     };
   });

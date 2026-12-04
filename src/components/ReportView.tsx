@@ -10,6 +10,7 @@ import {
   type ReportModel,
 } from "../lib/report";
 import type { OrderLine } from "../lib/types";
+import { orderSizesText } from "../lib/sizeText";
 
 const ink = "#3C1520";
 const crimson = "#7A1730";
@@ -120,9 +121,30 @@ function Pill({ label, value }: { label: string; value: string }) {
 }
 
 function Portrait({ src, initials }: { src: string | null; initials: string }) {
+  // Painted as a CSS background: WebKit's html-to-image drops <img> content inside clipped
+  // (overflow: hidden / border-radius) boxes when rasterising to canvas for the PDF.
   return (
-    <div style={{ width: "24mm", height: "24mm", borderRadius: "50%", overflow: "hidden", border: `0.7mm solid ${gold}`, background: deep, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "center", color: gold, fontFamily: serif, fontSize: "16px" }}>
-      {src ? <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials}
+    <div
+      style={{
+        width: "24mm",
+        height: "24mm",
+        borderRadius: "50%",
+        border: `0.7mm solid ${gold}`,
+        background: deep,
+        backgroundImage: src ? `url("${src}")` : undefined,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+        margin: "0 auto",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: gold,
+        fontFamily: serif,
+        fontSize: "16px",
+      }}
+    >
+      {src ? null : initials}
     </div>
   );
 }
@@ -166,7 +188,7 @@ function OrderTable({ model, rows }: { model: ReportModel; rows: OrderLine[] }) 
           const qty = [order.quantity, labelValue(model.variant, "unit", order.unit)].filter(Boolean).join(" ");
           const price = [order.price, order.currency, order.incoterm].filter(Boolean).join(" ");
           const ship = [order.port, order.period].filter(Boolean).join(" · ");
-          const sizes = snap.sizes.map((size) => pair(model.variant, size.en, size.ar, size.tr).primary).join(", ");
+          const sizes = orderSizesText(order, model.variant);
           return (
             <tr key={order.id} style={{ background: index % 2 ? cream : "white" }}>
               <td style={cell}>

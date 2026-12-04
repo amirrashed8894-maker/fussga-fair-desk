@@ -1,3 +1,5 @@
+import type { StoredBinary } from "./binary";
+
 export type Lang = "en" | "ar";
 
 export type Named = { id: string; en: string; ar: string; tr: string };
@@ -14,6 +16,12 @@ export type Product = {
   packings: Named[];
   grades: Named[];
   sizes: Named[];
+  /** "range" = client types a free min/max size in millimetres. Default: pick from `sizes`. */
+  sizeMode?: "list" | "range";
+  /** Stable key for official catalog items (used by the idempotent catalog upsert). */
+  catalogKey?: string;
+  /** Legacy starter item no longer in the official list; hidden from the order form. */
+  retired?: boolean;
 };
 
 export type Fair = {
@@ -61,8 +69,8 @@ export type Client = {
   interest: Interest;
   notes: string;
   followUpDate: string;
-  cardFront: Blob | null;
-  cardBack: Blob | null;
+  cardFront: StoredBinary;
+  cardBack: StoredBinary;
   ocrText: string;
   createdAt: number;
   updatedAt: number;
@@ -83,6 +91,8 @@ export type OrderSnapshot = {
   gradeAr: string;
   gradeTr: string;
   sizes: { en: string; ar: string; tr: string }[];
+  sizeMinMm?: string;
+  sizeMaxMm?: string;
 };
 
 export type OrderLine = {
@@ -94,6 +104,9 @@ export type OrderLine = {
   packingId: string;
   gradeId: string;
   sizeIds: string[];
+  /** Free size range in millimetres (frozen IQF products). */
+  sizeMinMm?: string;
+  sizeMaxMm?: string;
   quantity: string;
   unit: QtyUnit;
   price: string;
@@ -116,7 +129,7 @@ export type ReportRecord = {
   fileName: string;
   clientName: string;
   company: string;
-  pdf: Blob;
+  pdf: StoredBinary;
 };
 
 export type TeamId = "amir" | "levent" | "rana";
@@ -129,7 +142,7 @@ export type TeamMember = {
   titleEn: string;
   titleAr: string;
   titleTr: string;
-  photo: Blob | null;
+  photo: StoredBinary;
   /** upload = the owner chose this file. Anything else uses the bundled portrait. */
   photoSource?: "upload" | "default";
 };

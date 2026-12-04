@@ -36,6 +36,8 @@ export function clientsWorkbook(fair: Fair, clients: Client[], orders: OrderLine
       Packing: order.snapshot.packingEn,
       Grade: order.snapshot.gradeEn,
       Sizes: order.snapshot.sizes.map((size) => size.en).join(", "),
+      "Size min (mm)": order.sizeMinMm ?? order.snapshot.sizeMinMm ?? "",
+      "Size max (mm)": order.sizeMaxMm ?? order.snapshot.sizeMaxMm ?? "",
       Quantity: order.quantity,
       Unit: order.unit,
       Price: order.price,

@@ -1,4 +1,4 @@
-import { blobToDataUrl } from "./images";
+import { toDataUrl } from "./binary";
 import type { ReportModel, ReportPerson } from "./report";
 import { readCompany, readTeam } from "./seed";
 import type { Client, Fair, OrderLine, ReportVariant } from "./types";
@@ -13,7 +13,7 @@ export async function buildReportModel(fair: Fair, client: Client, orders: Order
     titleEn: member.titleEn,
     titleAr: member.titleAr,
     titleTr: member.titleTr,
-    photoUrl: member.photo ? await blobToDataUrl(member.photo) : null,
+    photoUrl: (await toDataUrl(member.photo)) ?? `${import.meta.env.BASE_URL}team/${member.id}.jpg`,
   })));
   return {
     variant,
@@ -23,8 +23,8 @@ export async function buildReportModel(fair: Fair, client: Client, orders: Order
     orders,
     team: people,
     company,
-    cardFrontUrl: client.cardFront ? await blobToDataUrl(client.cardFront) : null,
-    cardBackUrl: client.cardBack ? await blobToDataUrl(client.cardBack) : null,
+    cardFrontUrl: client.cardFront ? await toDataUrl(client.cardFront) : null,
+    cardBackUrl: client.cardBack ? await toDataUrl(client.cardBack) : null,
     createdAt: Date.now(),
   };
 }

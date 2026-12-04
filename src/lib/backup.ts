@@ -1,4 +1,6 @@
 import { db } from "./db";
+import { hasBinary, toDataUrl } from "./binary";
+import { ensureSeed } from "./seed";
 
 type Encoded = { __blob: true; mime: string; data: string };
 
@@ -55,7 +57,7 @@ export async function exportBackup(includePdfs: boolean) {
     db.reports.toArray(),
     db.settings.toArray(),
   ]);
-  const reportRows = includePdfs ? reports : reports.map((report) => ({ ...report, pdf: new Blob([], { type: "application/pdf" }) }));
+  const reportRows = includePdfs ? reports : reports.map((report) => ({ ...report, pdf: "" }));
   return encode({
     app: "fussga-agrofoods",
     version: 1,
@@ -83,21 +85,35 @@ export async function importBackup(raw: unknown) {
   if (!data || data.version !== 1 || !Array.isArray(data.fairs) || !Array.isArray(data.clients)) {
     throw new Error("This file is not a FUSSGA backup.");
   }
+  // Convert any Blob (old backups) to data: URL strings so iOS Safari can store them.
+  const clients = await Promise.all(((data.clients ?? []) as Record<string, unknown>[]).map(async (client) => ({
+    ...client,
+    cardFront: await toDataUrl(client.cardFront as never),
+    cardBack: await toDataUrl(client.cardBack as never),
+  })));
+  const reports: Record<string, unknown>[] = [];
+  for (const report of (data.reports ?? []) as Record<string, unknown>[]) {
+    const pdf = await toDataUrl(report.pdf as never);
+    if (pdf && hasBinary(pdf)) reports.push({ ...report, pdf });
+  }
+  const settings = ((data.settings ?? []) as { key?: string; value?: unknown }[]);
+  for (const row of settings) {
+    if (row.key === "team" && Array.isArray(row.value)) {
+      row.value = await Promise.all((row.value as Record<string, unknown>[]).map(async (member) => ({
+        ...member,
+        photo: await toDataUrl(member.photo as never),
+      })));
+    }
+  }
   await db.transaction("rw", [db.fairs, db.clients, db.orders, db.products, db.reports, db.settings], async () => {
     await Promise.all(db.tables.map((table) => table.clear()));
     if (data.fairs?.length) await db.fairs.bulkAdd(data.fairs as never);
-    if (data.clients?.length) await db.clients.bulkAdd(data.clients as never);
+    if (clients.length) await db.clients.bulkAdd(clients as never);
     if (data.orders?.length) await db.orders.bulkAdd(data.orders as never);
     if (data.products?.length) await db.products.bulkAdd(data.products as never);
-    const reports = (data.reports ?? []).filter((report) => {
-      const pdf = (report as { pdf?: Blob }).pdf;
-      return pdf instanceof Blob && pdf.size > 0;
-    });
     if (reports.length) await db.reports.bulkAdd(reports as never);
-    const settings = data.settings ?? [];
-    if (!settings.some((row) => (row as { key?: string }).key === "seeded")) {
-      settings.push({ key: "seeded", value: true });
-    }
-    if (settings.length) await db.settings.bulkAdd(settings as never);
+    if (settings.length) await db.settings.bulkPut(settings as never);
   });
+  // Restored data may predate the official fairs/catalog: re-apply them (never deletes clients).
+  await ensureSeed();
 }

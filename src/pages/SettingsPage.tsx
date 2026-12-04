@@ -4,6 +4,7 @@ import { Button, Field, TextInput } from "../components/ui";
 import { exportBackup, importBackup } from "../lib/backup";
 import { db } from "../lib/db";
 import { downloadBlob, squareCrop } from "../lib/images";
+import { previewUrl, revokePreviewUrl, toDataUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import { defaultCompany, defaultTeam } from "../lib/seed";
 import type { CompanyProfile, TeamMember } from "../lib/types";
@@ -22,9 +23,12 @@ export function SettingsPage() {
   useEffect(() => { if (storedCompany) setCompany(storedCompany); }, [storedCompany]);
   useEffect(() => {
     const next: Record<string, string> = {};
-    team.forEach((member) => { if (member.photo) next[member.id] = URL.createObjectURL(member.photo); });
+    team.forEach((member) => {
+      const url = previewUrl(member.photo);
+      if (url) next[member.id] = url;
+    });
     setUrls(next);
-    return () => { Object.values(next).forEach((url) => URL.revokeObjectURL(url)); };
+    return () => { Object.values(next).forEach((url) => revokePreviewUrl(url)); };
   }, [team]);
 
   async function save() {
@@ -37,7 +41,7 @@ export function SettingsPage() {
 
   async function onPhoto(id: TeamMember["id"], file: File | null) {
     if (!file) return;
-    const photo = await squareCrop(file);
+    const photo = await toDataUrl(await squareCrop(file));
     setTeam(team.map((member) => member.id === id ? { ...member, photo, photoSource: "upload" } : member));
   }
 
@@ -75,7 +79,7 @@ export function SettingsPage() {
             <div className="flex items-center gap-4">
               <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-gold-300 bg-crimson-800">
                 <img
-                  src={member.photoSource === "upload" && urls[member.id] ? urls[member.id] : `${import.meta.env.BASE_URL}team/${member.id}.jpg`}
+                  src={urls[member.id] ?? `${import.meta.env.BASE_URL}team/${member.id}.jpg`}
                   alt=""
                   className="h-full w-full object-cover"
                 />

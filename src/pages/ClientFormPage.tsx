@@ -6,6 +6,7 @@ import { Button, Field, SelectInput, TextArea, TextInput } from "../components/u
 import { db, uid } from "../lib/db";
 import { useI18n } from "../lib/i18n";
 import { compressImage } from "../lib/images";
+import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
 import { recognizeCard } from "../lib/ocr";
 import { parseCardText, type ParsedCard } from "../lib/parseCard";
 import type { Client, ClientType, Interest, OrderLine } from "../lib/types";
@@ -55,8 +56,9 @@ export function ClientFormPage() {
   const existingOrders = useLiveQuery(() => (clientId ? db.orders.where("clientId").equals(clientId).toArray() : []), [clientId]);
   const products = useLiveQuery(() => db.products.toArray(), []);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [front, setFront] = useState<Blob | null>(null);
-  const [back, setBack] = useState<Blob | null>(null);
+  const [front, setFront] = useState<StoredBinary>(null);
+  const [back, setBack] = useState<StoredBinary>(null);
+  const [saving, setSaving] = useState(false);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
   const [backUrl, setBackUrl] = useState<string | null>(null);
   const [lines, setLines] = useState<OrderLine[]>([]);
@@ -78,14 +80,14 @@ export function ClientFormPage() {
   }, [clientId, existing, existingOrders]);
 
   useEffect(() => {
-    const url = front ? URL.createObjectURL(front) : null;
+    const url = previewUrl(front);
     setFrontUrl(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
+    return () => revokePreviewUrl(url);
   }, [front]);
   useEffect(() => {
-    const url = back ? URL.createObjectURL(back) : null;
+    const url = previewUrl(back);
     setBackUrl(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
+    return () => revokePreviewUrl(url);
   }, [back]);
 
   async function onFile(which: "front" | "back", file: File | null) {
@@ -97,7 +99,9 @@ export function ClientFormPage() {
     if (which === "front") await runOcr(image);
   }
 
-  async function runOcr(image: Blob) {
+  async function runOcr(source: StoredBinary) {
+    const image = toBlob(source);
+    if (!image) return;
     setStatus(t.reading);
     setError("");
     try {
@@ -126,23 +130,46 @@ export function ClientFormPage() {
       setError(t.needName);
       return;
     }
+    if (saving) return;
+    setSaving(true);
+    setError("");
     const now = Date.now();
     const id = clientId ?? uid();
+    // iOS Safari cannot store Blobs in IndexedDB: persist card images as data: URL strings.
+    const [frontStored, backStored] = await Promise.all([toDataUrl(front), toDataUrl(back)]);
     const client: Client = {
       ...draft,
       id,
       fairId,
-      cardFront: front,
-      cardBack: back,
+      cardFront: frontStored,
+      cardBack: backStored,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
     const stored = withSnapshots(lines.map((line) => ({ ...line, clientId: id, fairId })), products ?? []);
-    await db.transaction("rw", db.clients, db.orders, async () => {
-      await db.clients.put(client);
-      await db.orders.where("clientId").equals(id).delete();
-      if (stored.length) await db.orders.bulkAdd(stored);
-    });
+    try {
+      await db.transaction("rw", db.clients, db.orders, async () => {
+        await db.clients.put(client);
+        await db.orders.where("clientId").equals(id).delete();
+        if (stored.length) await db.orders.bulkAdd(stored);
+      });
+    } catch (reason) {
+      console.error(reason);
+      // Last resort: save the client without the card images rather than lose the client's data.
+      try {
+        await db.transaction("rw", db.clients, db.orders, async () => {
+          await db.clients.put({ ...client, cardFront: null, cardBack: null });
+          await db.orders.where("clientId").equals(id).delete();
+          if (stored.length) await db.orders.bulkAdd(stored);
+        });
+      } catch (second) {
+        console.error(second);
+        setError(t.saveFailed);
+        setSaving(false);
+        return;
+      }
+    }
+    setSaving(false);
     navigate(`/fair/${fairId}/client/${id}`);
   }
 

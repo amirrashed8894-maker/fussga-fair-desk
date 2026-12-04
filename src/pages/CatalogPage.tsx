@@ -42,6 +42,7 @@ export function CatalogPage() {
     await db.products.add({
       id: uid(),
       category: draft.category,
+      sizeMode: draft.category === "frozen" ? "range" : "list",
       en: draft.en.trim(),
       ar: draft.ar.trim() || draft.en.trim(),
       tr: draft.tr.trim() || draft.en.trim(),
@@ -182,7 +183,18 @@ function ProductEditor({ product }: { product: Product }) {
       {listEditor("varieties", t.variety)}
       {listEditor("packings", t.packing)}
       {listEditor("grades", t.grade)}
+      <div className="flex items-center gap-3 rounded-2xl bg-cream p-3 text-sm">
+        <span className="font-semibold">{t.sizeInputMode}</span>
+        <SelectInput
+          value={item.sizeMode ?? "list"}
+          onChange={(event) => void save({ ...item, sizeMode: event.target.value as "list" | "range" })}
+        >
+          <option value="list">{t.sizeModeList}</option>
+          <option value="range">{t.sizeModeRange}</option>
+        </SelectInput>
+      </div>
       {listEditor("sizes", t.sizes)}
+      {item.retired && <p className="text-xs font-semibold text-crimson-700">{t.retired}</p>}
       <Button type="button" variant="danger" onClick={() => { if (confirm(t.deleteProduct)) void db.products.delete(product.id); }}>{t.deleteProduct}</Button>
     </article>
   );

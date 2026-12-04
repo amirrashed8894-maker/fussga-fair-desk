@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useParams } from "react-router-dom";
 import { useState } from "react";
 import { db } from "../lib/db";
+import { resolveFair } from "../lib/fairs";
 import { clientsWorkbook } from "../lib/excel";
 import { downloadBlob, slugFile } from "../lib/images";
 import { useI18n } from "../lib/i18n";
@@ -12,11 +13,13 @@ import { Badge, Button, EmptyState } from "../components/ui";
 export function FairPage() {
   const { fairId = "" } = useParams();
   const { t, lang } = useI18n();
-  const fair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
-  const clients = useLiveQuery(() => db.clients.where("fairId").equals(fairId).toArray(), [fairId]);
+  const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
+  const fair = resolveFair(storedFair, fairId);
+  const storedClients = useLiveQuery(() => db.clients.where("fairId").equals(fairId).toArray(), [fairId]);
+  const clients = storedClients ?? [];
   const [query, setQuery] = useState("");
 
-  if (fair === undefined || clients === undefined) return <p className="text-sm">{t.loading}</p>;
+  if (!fair && storedFair === undefined) return <p className="text-sm">{t.loading}</p>;
   if (!fair) return <EmptyState title={t.fairMissing} body={t.savedLocal} />;
 
   const title = lang === "ar" ? fair.clientsTitleAr || fair.nameAr || fair.nameEn : fair.nameEn;

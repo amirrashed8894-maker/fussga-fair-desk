@@ -2,7 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NewClientLink } from "../components/NewClientLink";
-import { FOOD_AFRICA_ID } from "../data/officialFairs";
+import { isFoodAfrica, mergeFairs } from "../lib/fairs";
 import { db, uid } from "../lib/db";
 import { ensureSeed } from "../lib/seed";
 import { useI18n } from "../lib/i18n";
@@ -42,12 +42,8 @@ export function FairsPage() {
       .catch((error) => console.error(error));
     return () => { cancel = true; };
   }, []);
-  const fairs = (liveFairs && liveFairs.length > 0 ? liveFairs : directFairs)
-    .slice()
-    .sort((a, b) => {
-      const score = (fair: Fair) => (fair.id === FOOD_AFRICA_ID || fair.key === FOOD_AFRICA_ID ? 0 : 1);
-      return score(a) - score(b) || a.startDate.localeCompare(b.startDate);
-    });
+  // Static official fairs + DB fairs: the list is never empty, even if IndexedDB fails or is slow.
+  const fairs = mergeFairs(liveFairs && liveFairs.length > 0 ? liveFairs : directFairs);
   const counts = useLiveQuery(async () => {
     const rows = await db.clients.toArray();
     const map: Record<string, number> = {};
@@ -117,11 +113,11 @@ export function FairsPage() {
       )}
 
       <div className="space-y-4">
-        {fairs.map((fair, index) => {
-          const featured = fair.id === FOOD_AFRICA_ID || fair.key === FOOD_AFRICA_ID || index === 0;
+        {fairs.map((fair) => {
+          
           const place = lang === "ar" ? fair.cityAr || fair.cityEn : fair.cityEn;
           const venue = lang === "ar" ? fair.venueAr || fair.venueEn : fair.venueEn;
-          if (featured && (fair.id === FOOD_AFRICA_ID || fair.key === FOOD_AFRICA_ID)) {
+          if (isFoodAfrica(fair)) {
             return (
               <div key={fair.id} className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#B4233C] via-crimson-800 to-[#3E0B16] text-gold-100 shadow-xl">
                 <Link to={`/fair/${fair.id}`} className="block px-5 pb-4 pt-5">

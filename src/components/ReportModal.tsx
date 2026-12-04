@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { db, uid } from "../lib/db";
 import { downloadBlob, slugFile } from "../lib/images";
+import { toDataUrl } from "../lib/binary";
 import { sheetsToPdf } from "../lib/pdf";
 import type { ReportModel } from "../lib/report";
 import { useI18n } from "../lib/i18n";
@@ -42,7 +43,11 @@ export function ReportModal({ model, onClose }: { model: ReportModel | null; onC
     try {
       const sheets = [...ref.current.querySelectorAll<HTMLElement>(".sheet")];
       const pdf = await sheetsToPdf(sheets);
-      await db.reports.add({
+      // Always hand the PDF to the user first; saving a copy must never block the download.
+      downloadBlob(pdf, fileName);
+      setMessage(t.pdfSaved);
+      try {
+        await db.reports.add({
         id: uid(),
         fairId: model.fair.id,
         clientId: model.client.id,
@@ -51,10 +56,11 @@ export function ReportModal({ model, onClose }: { model: ReportModel | null; onC
         fileName,
         clientName: model.client.fullName,
         company: model.client.company,
-        pdf,
-      });
-      downloadBlob(pdf, fileName);
-      setMessage(t.pdfSaved);
+          pdf: (await toDataUrl(pdf)) ?? "",
+        });
+      } catch (storeError) {
+        console.warn("[report] could not save PDF copy", storeError);
+      }
     } catch (error) {
       console.error(error);
       setMessage(t.pdfFailed);
