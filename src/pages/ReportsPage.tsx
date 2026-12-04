@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button, EmptyState } from "../components/ui";
 import { db } from "../lib/db";
+import { useBootTimeout } from "../lib/useBootTimeout";
 import { downloadBlob } from "../lib/images";
 import { toBlob } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
@@ -12,8 +13,9 @@ export function ReportsPage() {
   const { t } = useI18n();
   const reports = useLiveQuery(() => db.reports.where("fairId").equals(fairId).reverse().sortBy("createdAt"), [fairId]);
   const [query, setQuery] = useState("");
-  if (!reports) return <p>{t.loading}</p>;
-  const filtered = reports.filter((report) => `${report.clientName} ${report.company} ${report.fileName}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const bootTimedOut = useBootTimeout();
+  if (!reports && !bootTimedOut) return <p>{t.loading}</p>;
+  const filtered = (reports ?? []).filter((report) => `${report.clientName} ${report.company} ${report.fileName}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <div className="space-y-4">
       <h1 className="font-serif text-4xl text-crimson-800">{t.reports}</h1>

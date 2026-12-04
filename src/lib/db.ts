@@ -1,6 +1,17 @@
 import Dexie, { type Table } from "dexie";
 import { fallbackIdbDeps } from "./storageBoot";
+import { createGuardedFactory, createGuardedKeyRange } from "./idbGuard";
 import type { Client, Fair, OrderLine, Product, ReportRecord, SettingRow } from "./types";
+
+function dbDeps() {
+  if (fallbackIdbDeps) return { indexedDB: fallbackIdbDeps.indexedDB, IDBKeyRange: fallbackIdbDeps.IDBKeyRange };
+  let native: IDBFactory | undefined;
+  try { native = globalThis.indexedDB; } catch { native = undefined; }
+  // Guarded factory: if the native open hangs or fails asynchronously, it serves the in-memory fallback.
+  let nativeKR: typeof IDBKeyRange | undefined;
+  try { nativeKR = globalThis.IDBKeyRange; } catch { nativeKR = undefined; }
+  return { indexedDB: createGuardedFactory(native), IDBKeyRange: createGuardedKeyRange(nativeKR) };
+}
 
 export class FussgaDB extends Dexie {
   fairs!: Table<Fair, string>;
@@ -11,7 +22,7 @@ export class FussgaDB extends Dexie {
   settings!: Table<SettingRow, string>;
 
   constructor() {
-    super("fussga-agrofoods", fallbackIdbDeps ? { indexedDB: fallbackIdbDeps.indexedDB, IDBKeyRange: fallbackIdbDeps.IDBKeyRange } : undefined);
+    super("fussga-agrofoods", dbDeps());
     this.version(1).stores({
       fairs: "id, createdAt",
       clients: "id, fairId, updatedAt",

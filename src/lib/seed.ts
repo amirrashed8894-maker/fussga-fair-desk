@@ -226,6 +226,14 @@ async function ensureTeam() {
   }
 }
 
+function seedWithTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(`TimeoutError: ${label} did not finish in ${ms / 1000}s`)), ms); }),
+  ]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 /**
  * Runs every seed step independently. A failure in one step (e.g. photos) can never
  * block the fairs or catalog. Resolves even if IndexedDB is unavailable.
@@ -237,11 +245,11 @@ export async function ensureSeed() {
     /* ignore */
   }
   const steps: [string, () => Promise<unknown>][] = [
-    ["open", () => db.open()],
-    ["fairs", () => ensureOfficialFairs()],
-    ["catalog", () => ensureOfficialCatalog()],
-    ["company", () => ensureCompany()],
-    ["team", () => ensureTeam()],
+    ["open", () => seedWithTimeout(db.open(), 5000, "database open")],
+    ["fairs", () => seedWithTimeout(ensureOfficialFairs(), 5000, "fairs seed")],
+    ["catalog", () => seedWithTimeout(ensureOfficialCatalog(), 5000, "catalog seed")],
+    ["company", () => seedWithTimeout(ensureCompany(), 5000, "company seed")],
+    ["team", () => seedWithTimeout(ensureTeam(), 5000, "team seed")],
   ];
   for (const [name, step] of steps) {
     try {
@@ -255,7 +263,7 @@ export async function ensureSeed() {
 export async function readCompany() {
   let row;
   try {
-    row = await db.settings.get("company");
+    row = await seedWithTimeout(db.settings.get("company"), 3000, "company read");
   } catch {
     return defaultCompany();
   }
@@ -265,7 +273,7 @@ export async function readCompany() {
 export async function readTeam() {
   let row;
   try {
-    row = await db.settings.get("team");
+    row = await seedWithTimeout(db.settings.get("team"), 3000, "team read");
   } catch {
     return defaultTeam();
   }

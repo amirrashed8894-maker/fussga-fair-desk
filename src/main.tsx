@@ -1,38 +1,49 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
 import { ensureSeed } from "./lib/seed";
 import { installFallbackPersistence, migrateFallbackToIndexedDb, restoreFallbackStore } from "./lib/lsStore";
 import { flushPendingSaves } from "./lib/saveStore";
+import { ocrLog } from "./lib/ocrDebug";
 import "./index.css";
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: number | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => { timer = window.setTimeout(() => reject(new Error(`TimeoutError: ${label} did not finish in ${ms / 1000}s`)), ms); }),
+  ]).finally(() => { if (timer) window.clearTimeout(timer); });
+}
+
+/**
+ * Build 18 (P0 fix): the app renders immediately. Storage restore, migration, pending-save flush and
+ * seeding run in the background, each with a timeout; a stuck step is logged and skipped and can
+ * never keep the user on a loading screen. Pages read the localStorage pending queue directly.
+ */
 function Boot() {
-  const [ready, setReady] = useState(false);
   useEffect(() => {
-    // Never keep the user on the splash screen: show the app after 1.5 s even if IndexedDB is slow.
-    const timer = window.setTimeout(() => setReady(true), 1500);
+    let cancelled = false;
     (async () => {
-      await restoreFallbackStore();
-      installFallbackPersistence();
-      await migrateFallbackToIndexedDb();
-      await flushPendingSaves().catch(() => 0);
-      await ensureSeed();
-    })()
-      .catch((error) => console.warn("[seed]", error))
-      .finally(() => {
-        window.clearTimeout(timer);
-        setReady(true);
-      });
-    return () => window.clearTimeout(timer);
+      const steps: [string, () => Promise<unknown>, number][] = [
+        ["restore fallback store", () => restoreFallbackStore(), 6000],
+        ["install fallback persistence", async () => installFallbackPersistence(), 2000],
+        ["migrate fallback to IndexedDB", () => migrateFallbackToIndexedDb(), 6000],
+        ["flush pending saves", () => flushPendingSaves(), 6000],
+        ["seed", () => ensureSeed(), 8000],
+      ];
+      for (const [label, step, ms] of steps) {
+        if (cancelled) return;
+        try {
+          await withTimeout(Promise.resolve().then(step), ms, label);
+        } catch (error) {
+          console.warn(`[boot] ${label} failed`, error);
+          ocrLog(`boot: ${label} failed ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+        }
+      }
+    })().catch((error) => console.warn("[boot]", error));
+    return () => { cancelled = true; };
   }, []);
-  if (!ready) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-crimson-800 font-serif text-4xl text-gold-300">
-        FUSSGA
-      </div>
-    );
-  }
   return (
     <HashRouter>
       <App />

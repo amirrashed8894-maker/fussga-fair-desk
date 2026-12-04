@@ -14,6 +14,8 @@ import { ComboBox, type ComboOption } from "../components/ComboBox";
 import { countryFromPhone, countryName, findCountryEntry, flagEmoji, loadCountryPorts, loadPorts, portLabel, portSearchText, sortedCountries, type PortEntry } from "../lib/geo";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
+import { usePendingSaves } from "../lib/pendingView";
+import { useBootTimeout } from "../lib/useBootTimeout";
 import { useI18n } from "../lib/i18n";
 import { compressForStorage, compressImage } from "../lib/images";
 import { isFallbackStore } from "../lib/lsStore";
@@ -102,8 +104,14 @@ export function ClientFormPage() {
     setBarcodeNote(hasFields ? t.barcodeApplied : t.barcodeStored);
   }
   const { t } = useI18n();
-  const existing = useLiveQuery(() => (clientId ? db.clients.get(clientId) : undefined), [clientId]);
-  const existingOrders = useLiveQuery(() => (clientId ? db.orders.where("clientId").equals(clientId).toArray() : []), [clientId]);
+  const dbExisting = useLiveQuery(() => (clientId ? db.clients.get(clientId).catch(() => undefined) : undefined), [clientId]);
+  const dbExistingOrders = useLiveQuery(() => (clientId ? db.orders.where("clientId").equals(clientId).toArray().catch(() => [] as OrderLine[]) : []), [clientId]);
+  // Build 18: clients saved only in the localStorage pending queue (Lockdown) can still be edited.
+  const pendingSaves = usePendingSaves();
+  const pendingEntry = clientId ? pendingSaves.find((p) => p.client.id === clientId) : undefined;
+  const existing = dbExisting ?? pendingEntry?.client;
+  const bootTimedOut = useBootTimeout();
+  const existingOrders = dbExistingOrders ?? (pendingEntry ? pendingEntry.orders : !clientId || bootTimedOut ? [] : undefined);
   const storedProducts = useLiveQuery(() => db.products.toArray().catch(() => [] as Product[]), []);
   const products = useMemo(() => mergeProducts(storedProducts), [storedProducts]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -200,6 +208,11 @@ export function ClientFormPage() {
     draftReady.current = true;
     setReady(true);
   }, [clientId, existing, existingOrders]);
+
+  // Build 18: never stay on "جارٍ فتح فوسجا…" if the database does not answer within 6 s.
+  useEffect(() => {
+    if (bootTimedOut) setReady(true);
+  }, [bootTimedOut]);
 
   // New client: restore an autosaved draft (e.g. after the app updated itself and reloaded).
   useEffect(() => {

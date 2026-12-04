@@ -11,6 +11,7 @@ import {
 import { emptySnapshot, isArabicCopy, type OrderLine } from "../lib/types";
 import { briefCopy } from "../lib/briefCopy";
 import { orderSizesText } from "../lib/sizeText";
+import { BidiText, BidiBlock, autoDir } from "./BidiText";
 
 const ink = "#3C1520";
 const crimson = "#7A1730";
@@ -220,8 +221,8 @@ function LabelStack({ label, align = "start" }: { label: string; align?: "start"
   const parts = labelLines(label);
   return (
     <div style={{ textAlign: align, lineHeight: 1.25 }}>
-      <div style={{ fontSize: "8px", fontWeight: 700, color: crimson }}>{parts[0]}</div>
-      {parts[1] && <div style={{ fontSize: "7px", color: "#8A6070" }}>{parts[1]}</div>}
+      <div dir={autoDir(parts[0])} style={{ fontSize: "8px", fontWeight: 700, color: crimson }}><BidiText text={parts[0]} /></div>
+      {parts[1] && <div dir={autoDir(parts[1])} style={{ fontSize: "7px", color: "#8A6070" }}><BidiText text={parts[1]} /></div>}
     </div>
   );
 }
@@ -230,15 +231,16 @@ function SectionTitle({ label }: { label: string }) {
   const parts = labelLines(label);
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: "2.5mm", borderBottom: `0.3mm solid ${goldDeep}`, paddingBottom: "1mm", marginBottom: "2.5mm" }}>
-      <span style={{ fontSize: "11.5px", fontWeight: 700, color: crimson }}>{parts[0]}</span>
-      {parts[1] && <span style={{ fontSize: "8.5px", color: "#8A6070" }}>{parts[1]}</span>}
+      <span dir={autoDir(parts[0])} style={{ fontSize: "11.5px", fontWeight: 700, color: crimson }}><BidiText text={parts[0]} /></span>
+      {parts[1] && <span dir={autoDir(parts[1])} style={{ fontSize: "8.5px", color: "#8A6070" }}><BidiText text={parts[1]} /></span>}
     </div>
   );
 }
 
 function Value({ value, size = "10px" }: { value: string; size?: string }) {
   const ltr = !/[\u0600-\u06FF]/.test(value);
-  return <span dir={ltr ? "ltr" : "auto"} style={{ unicodeBidi: "isolate", fontSize: size, whiteSpace: "pre-wrap" }}>{value || "—"}</span>;
+  const dir = ltr ? "ltr" : autoDir(value);
+  return <span dir={dir} style={{ display: "block", direction: dir, textAlign: dir === "rtl" ? "right" : "left", fontSize: size, whiteSpace: "pre-wrap" }}><BidiText text={value || "—"} /></span>;
 }
 
 type InfoRow = { label: string; value: string; span?: boolean };
@@ -291,8 +293,8 @@ function TriStack({ en, ar, tr, variant, bold = false }: { en: string; ar: strin
   if (!names.primary && !names.secondary) return <span>—</span>;
   return (
     <div style={{ lineHeight: 1.3 }}>
-      <div style={{ fontWeight: bold ? 700 : 500 }}>{names.primary}</div>
-      {names.secondary && <div style={{ color: "#6E4A56", fontSize: "7.5px" }}>{names.secondary}</div>}
+      <div dir={autoDir(names.primary)} style={{ fontWeight: bold ? 700 : 500 }}><BidiText text={names.primary} /></div>
+      {names.secondary && <div dir={autoDir(names.secondary)} style={{ color: "#6E4A56", fontSize: "7.5px" }}><BidiText text={names.secondary} /></div>}
     </div>
   );
 }
@@ -343,12 +345,12 @@ function OrderTable({ model, rows, startIndex }: { model: ReportModel; rows: Ord
               <td style={{ ...cell, textAlign: "center", fontWeight: 700 }}>{startIndex + index + 1}</td>
               <td style={cell}>
                 <TriStack variant={model.variant} bold en={snap.productEn || "—"} ar={snap.productAr} tr={snap.productTr} />
-                {extras && <div style={{ marginTop: "0.8mm", color: "#6E4A56", fontSize: "7.5px" }}>{extras}</div>}
+                {extras && <div dir={autoDir(extras)} style={{ marginTop: "0.8mm", color: "#6E4A56", fontSize: "7.5px" }}><BidiText text={extras} /></div>}
               </td>
-              <td style={cell} dir="ltr">{sizes || "—"}</td>
+              <td style={cell} dir="ltr"><BidiText text={sizes || "—"} /></td>
               <td style={cell}><TriStack variant={model.variant} en={snap.packingEn} ar={snap.packingAr} tr={snap.packingTr} /></td>
               <td style={cell}><TriStack variant={model.variant} en={snap.gradeEn} ar={snap.gradeAr} tr={snap.gradeTr} /></td>
-              <td style={{ ...cell, fontWeight: 700 }}>{qty || "—"}</td>
+              <td style={{ ...cell, fontWeight: 700 }}><div dir={autoDir(qty)}><BidiText text={qty || "—"} /></div></td>
             </tr>
           );
         })}
@@ -361,8 +363,8 @@ function HeaderStack({ label }: { label: string }) {
   const parts = labelLines(label);
   return (
     <div style={{ lineHeight: 1.25 }}>
-      <div style={{ fontSize: "8px" }}>{parts[0]}</div>
-      {parts[1] && <div style={{ fontSize: "7px", color: gold, fontWeight: 500 }}>{parts[1]}</div>}
+      <div dir={autoDir(parts[0])} style={{ fontSize: "8px" }}><BidiText text={parts[0]} /></div>
+      {parts[1] && <div dir={autoDir(parts[1])} style={{ fontSize: "7px", color: gold, fontWeight: 500 }}><BidiText text={parts[1]} /></div>}
     </div>
   );
 }
@@ -396,7 +398,7 @@ function CompanyCheck({ model }: { model: ReportModel }) {
           <span style={{ fontSize: "8.5px", fontWeight: 700 }}>{label}</span>
           {dc.date && <span dir="ltr" style={{ fontSize: "7.5px", color: "#6E4A56" }}>· {dc.date}</span>}
         </div>
-        {dc.notes && <div style={{ fontSize: "8.5px", marginTop: "1mm", whiteSpace: "pre-wrap" }}>{dc.notes}</div>}
+        {dc.notes && <div dir={autoDir(dc.notes)} style={{ fontSize: "8.5px", marginTop: "1mm", whiteSpace: "pre-wrap" }}><BidiText text={dc.notes} /></div>}
         {dc.sources && <div style={{ fontSize: "7.5px", color: "#6E4A56", marginTop: "0.5mm" }}><span style={{ fontWeight: 700 }}>{b.sources}: </span><span dir="ltr">{dc.sources}</span></div>}
       </div>
     </div>
@@ -468,7 +470,7 @@ export function ReportView({ model }: { model: ReportModel }) {
                 {meta.map((m) => (
                   <tr key={m.label}>
                     <td style={{ padding: "0.5mm 2.5mm", borderBottom: `0.2mm solid ${line}`, verticalAlign: "top" }}><LabelStack label={m.label} /></td>
-                    <td dir="auto" style={{ padding: "0.5mm 2.5mm", borderBottom: `0.2mm solid ${line}`, fontWeight: 700, verticalAlign: "top", minWidth: "32mm" }}>{m.value || "—"}</td>
+                    <td dir={autoDir(m.value)} style={{ padding: "0.5mm 2.5mm", borderBottom: `0.2mm solid ${line}`, fontWeight: 700, verticalAlign: "top", minWidth: "32mm" }}><BidiText text={m.value || "—"} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -493,13 +495,13 @@ export function ReportView({ model }: { model: ReportModel }) {
               {hasRequirements && (
                 <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, gridColumn: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length === 3 ? "1 / -1" : undefined }}>
                   <LabelStack label={b.requirements} />
-                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.requirements}</div>
+                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}><BidiBlock text={client.requirements} /></div>
                 </div>
               )}
               {hasNotes && (
                 <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream }}>
                   <LabelStack label={b.preferences} />
-                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes}</div>
+                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}><BidiBlock text={client.notes} /></div>
                 </div>
               )}
               {hasCheck ? <CompanyCheck model={model} /> : null}

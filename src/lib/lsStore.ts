@@ -2,6 +2,7 @@ import Dexie from "dexie";
 import { db } from "./db";
 import { ocrLog } from "./ocrDebug";
 import { LS_SNAPSHOT_KEY, storageMode } from "./storageBoot";
+import { isGuardedFallback, onFallbackSwitch } from "./idbGuard";
 
 /**
  * localStorage-backed store for browsers without IndexedDB (iPhone Lockdown Mode):
@@ -15,39 +16,78 @@ const keyFor = (table: string) => `${LS_SNAPSHOT_KEY}:${table}`;
 const META_KEY = `${LS_SNAPSHOT_KEY}:meta`;
 const MIGRATED_BACKUP_PREFIX = "fussga-ls-db-migrated:";
 
+/** True in fallback mode (boot-time detection or a later switch by the guarded factory). */
 export const isFallbackStore = storageMode === "localstorage";
+export function fallbackActive(): boolean {
+  return storageMode === "localstorage" || isGuardedFallback();
+}
+
+/** Largest localStorage value we try to JSON.parse (a bigger one is skipped and logged). */
+const MAX_PARSE_CHARS = 12_000_000;
 
 function readTable(table: string): Record<string, unknown>[] {
   try {
     const raw = localStorage.getItem(keyFor(table));
-    const rows = raw ? JSON.parse(raw) : [];
-    return Array.isArray(rows) ? rows : [];
-  } catch {
+    if (!raw) return [];
+    if (raw.length > MAX_PARSE_CHARS) {
+      ocrLog(`storage: ${table} snapshot too large to parse (${Math.round(raw.length / 1024)} KB), skipped`);
+      return [];
+    }
+    const rows = JSON.parse(raw);
+    return Array.isArray(rows) ? (rows.filter((r) => r && typeof r === "object") as Record<string, unknown>[]) : [];
+  } catch (error) {
+    ocrLog(`storage: could not read ${table} snapshot ${error instanceof Error ? error.message : String(error)}`);
     return [];
   }
 }
 
 export function hasFallbackData(): boolean {
   try {
-    return TABLES.some((t) => localStorage.getItem(keyFor(t)));
+    return TABLES.some((t) => {
+      try { return Boolean(localStorage.getItem(keyFor(t))); } catch { return false; }
+    });
   } catch {
     return false;
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(`TimeoutError: ${label} did not finish in ${ms / 1000}s`)), ms); }),
+  ]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 /** Restore the localStorage copy into the in-memory DB (fallback mode, at startup before seeding). */
 export async function restoreFallbackStore(): Promise<void> {
-  if (!isFallbackStore) return;
+  if (!fallbackActive()) return;
   try {
-    await db.open();
+    await withTimeout(db.open(), 5000, "fallback DB open");
     const counts: string[] = [];
-    await db.transaction("rw", db.tables, async () => {
+    await withTimeout(db.transaction("rw", db.tables, async () => {
       for (const table of db.tables) {
-        const rows = readTable(table.name);
-        if (rows.length) await table.bulkPut(rows as never[]);
+        const deleted = readDeletedIds();
+        const rows = readTable(table.name).filter((r) => {
+          if (!deleted.size) return true;
+          if (table.name === "clients") return !deleted.has(String(r.id));
+          if (table.name === "orders") return !deleted.has(String(r.clientId));
+          return true;
+        });
+        if (rows.length) {
+          // Never overwrite a newer copy already in the DB (e.g. edits made just before a switch).
+          const keyPath = table.schema.primKey.keyPath as string;
+          const toPut: Record<string, unknown>[] = [];
+          for (const row of rows) {
+            const existing = (await table.get(row[keyPath] as string)) as Record<string, unknown> | undefined;
+            if (existing && Number(existing.updatedAt ?? 0) > Number(row.updatedAt ?? 0)) continue;
+            toPut.push(row);
+          }
+          if (toPut.length) await table.bulkPut(toPut as never[]);
+        }
         counts.push(`${table.name}:${rows.length}`);
       }
-    });
+    }), 5000, "fallback restore");
     ocrLog(`storage: localStorage fallback store restored (${counts.join(", ")})`);
   } catch (error) {
     ocrLog(`storage: restore failed ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
@@ -67,13 +107,17 @@ const stripPhotos = (row: Row): Row => ({ ...row, cardFront: null, cardBack: nul
 
 /** Write changed tables to localStorage. On quota errors, drops heavy data in steps and warns. */
 export async function persistFallbackStore(all = false): Promise<boolean> {
-  if (!isFallbackStore) return false;
+  if (!fallbackActive()) return false;
   const tables = all ? [...TABLES] : [...dirty];
   dirty.clear();
   let ok = true;
   for (const name of tables) {
     const table = db.table(name);
     let rows = (await table.toArray()) as Row[];
+    if (name === "clients" || name === "orders") {
+      const deleted = readDeletedIds();
+      if (deleted.size) rows = rows.filter((r) => !deleted.has(String(name === "clients" ? r.id : r.clientId)));
+    }
     // Saved PDFs are large and can be re-generated from the client: keep only their metadata.
     if (name === "reports") rows = rows.map((r) => ({ ...r, pdf: "" }));
     try {
@@ -117,8 +161,10 @@ function schedule(tables: string[]) {
   timer = setTimeout(() => { void persistFallbackStore(); }, 250);
 }
 
+let persistenceInstalled = false;
 export function installFallbackPersistence() {
-  if (!isFallbackStore) return;
+  if (persistenceInstalled) return;
+  persistenceInstalled = true;
   try {
     Dexie.on("storagemutated", (parts) => {
       const touched = new Set<string>();
@@ -141,12 +187,12 @@ export function installFallbackPersistence() {
  * only fill missing rows), then move the fallback copy to a backup key so it is not applied twice.
  */
 export async function migrateFallbackToIndexedDb(): Promise<number> {
-  if (isFallbackStore || !hasFallbackData()) return 0;
+  if (fallbackActive() || !hasFallbackData()) return 0;
   const tables = Object.fromEntries(TABLES.map((t) => [t, readTable(t)])) as Record<TableName, Row[]>;
   let copied = 0;
   try {
-    await db.open();
-    await db.transaction("rw", db.tables, async () => {
+    await withTimeout(db.open(), 5000, "IndexedDB open for migration");
+    await withTimeout(db.transaction("rw", db.tables, async () => {
       for (const name of TABLES) {
         const table = db.table(name);
         const key = table.schema.primKey.keyPath as string;
@@ -162,7 +208,12 @@ export async function migrateFallbackToIndexedDb(): Promise<number> {
           copied++;
         }
       }
-    });
+    }), 8000, "fallback migration");
+    if (fallbackActive()) {
+      // The open above switched to the in-memory fallback: keep the localStorage snapshot as the durable copy.
+      ocrLog(`storage: copied ${copied} fallback records into the in-memory fallback DB (snapshot kept)`);
+      return copied;
+    }
     const stamp = Date.now();
     for (const name of TABLES) {
       try {
@@ -178,3 +229,57 @@ export async function migrateFallbackToIndexedDb(): Promise<number> {
   return copied;
 }
 
+
+/**
+ * Build 18: rows kept in the localStorage fallback snapshot, readable synchronously without the DB.
+ * Used so clients saved in fallback mode stay visible even if the native IndexedDB open hangs.
+ */
+export function readFallbackRows<T = Record<string, unknown>>(table: "fairs" | "clients" | "orders" | "products" | "reports" | "settings"): T[] {
+  if (fallbackActive()) return []; // already restored into the in-memory DB
+  try {
+    return readTable(table) as T[];
+  } catch {
+    return [];
+  }
+}
+
+// Build 18: the guarded factory switched to the fallback after boot (native open hung/failed).
+// Load the localStorage snapshot into the fallback DB and start mirroring changes.
+onFallbackSwitch(() => {
+  installFallbackPersistence();
+  void restoreFallbackStore().then(() => {
+    // Persist whatever is in the fallback DB now (includes saves made before the switch).
+    dirty.clear();
+    void persistFallbackStore(true);
+  });
+});
+
+/** Build 18: remember deleted clients so a localStorage fallback snapshot cannot resurrect them. */
+const DELETED_KEY = "fussga-deleted-clients";
+export function readDeletedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+export function markClientDeleted(clientId: string) {
+  if (!clientId) return;
+  try {
+    const ids = readDeletedIds();
+    ids.add(clientId);
+    localStorage.setItem(DELETED_KEY, JSON.stringify([...ids].slice(-500)));
+  } catch { /* ignore */ }
+}
+/** Remove a client (and its orders) from the localStorage fallback snapshot. */
+export function removeFromFallbackSnapshot(clientId: string) {
+  for (const table of ["clients", "orders"]) {
+    try {
+      const rows = readTable(table);
+      const kept = rows.filter((r) => (table === "clients" ? r.id : r.clientId) !== clientId);
+      if (kept.length !== rows.length) localStorage.setItem(keyFor(table), JSON.stringify(kept));
+    } catch { /* ignore */ }
+  }
+}

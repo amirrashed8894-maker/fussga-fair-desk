@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useParams } from "react-router-dom";
 import { useState } from "react";
 import { db } from "../lib/db";
+import { useBootTimeout } from "../lib/useBootTimeout";
 import { resolveFair } from "../lib/fairs";
 import { clientsWorkbook } from "../lib/excel";
 import { downloadBlob, slugFile } from "../lib/images";
@@ -25,7 +26,8 @@ export function FairPage() {
   const clients = mergePendingClients(storedClients, pendingSaves, fairId);
   const [query, setQuery] = useState("");
 
-  if (!fair && storedFair === undefined) return <p className="text-sm">{t.loading}</p>;
+  const bootTimedOut = useBootTimeout();
+  if (!bootTimedOut && !fair && storedFair === undefined) return <p className="text-sm">{t.loading}</p>;
   if (!fair) return <EmptyState title={t.fairMissing} body={t.savedLocal} />;
 
   const title = lang === "ar" ? fair.clientsTitleAr || fair.nameAr || fair.nameEn : fair.nameEn;

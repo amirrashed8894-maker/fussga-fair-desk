@@ -1,15 +1,36 @@
 import { useEffect, useState } from "react";
 import { readPending } from "./saveStore";
+import { readDeletedIds, readFallbackRows } from "./lsStore";
 import type { Client, OrderLine } from "./types";
+import type { PendingSave } from "./saveStore";
 
 /**
  * Clients whose save could not reach IndexedDB are kept in the localStorage pending queue.
  * These helpers merge them into the clients list / client page so they are visible and printable.
  */
+type PendingLike = PendingSave;
+
+/** Pending queue + localStorage fallback snapshot (fallback rows lose to newer pending copies). */
+function readPendingAndFallback(): PendingLike[] {
+  let pending: PendingLike[] = [];
+  try { pending = readPending() as PendingLike[]; } catch { pending = []; }
+  let fallbackClients: Client[] = [];
+  let fallbackOrders: OrderLine[] = [];
+  try { fallbackClients = readFallbackRows<Client>("clients"); } catch { /* ignore */ }
+  try { fallbackOrders = readFallbackRows<OrderLine>("orders"); } catch { /* ignore */ }
+  const ids = new Set(pending.map((p) => p.client?.id));
+  const extra = fallbackClients
+    .filter((c) => c && typeof c.id === "string" && !ids.has(c.id))
+    .map((c) => ({ client: c, orders: fallbackOrders.filter((o) => o && o.clientId === c.id), queuedAt: c.updatedAt ?? 0 }) as PendingSave);
+  let deleted = new Set<string>();
+  try { deleted = readDeletedIds(); } catch { /* ignore */ }
+  return [...pending.filter((p) => p && p.client), ...extra].filter((p) => !deleted.has(p.client.id));
+}
+
 export function usePendingSaves() {
-  const [list, setList] = useState(() => readPending());
+  const [list, setList] = useState<PendingLike[]>(() => readPendingAndFallback());
   useEffect(() => {
-    const refresh = () => setList(readPending());
+    const refresh = () => setList(readPendingAndFallback());
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
     const timer = window.setInterval(refresh, 5000);
@@ -31,7 +52,9 @@ export function mergePendingClients(stored: Client[] | undefined, pending: Retur
       map.set(p.client.id, current && !p.client.cardFront && current.cardFront ? { ...p.client, cardFront: current.cardFront } : p.client);
     }
   }
-  const all = [...map.values()];
+  let deleted = new Set<string>();
+  try { deleted = readDeletedIds(); } catch { /* ignore */ }
+  const all = [...map.values()].filter((c) => !deleted.has(c.id));
   return fairId ? all.filter((c) => c.fairId === fairId) : all;
 }
 

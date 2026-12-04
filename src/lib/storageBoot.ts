@@ -1,40 +1,26 @@
+import * as fakeIndexedDb from "fake-indexeddb";
+import { ocrLog } from "./ocrDebug";
+
 /**
  * Storage fallback for browsers where IndexedDB is unavailable (iPhone Lockdown Mode, private modes).
- * Must be the FIRST import in main.tsx: it probes the native IndexedDB and, if unusable, installs an
- * in-memory IndexedDB (fake-indexeddb, lazy chunk) BEFORE Dexie captures the global indexedDB.
- * src/lib/lsStore.ts then mirrors all tables to localStorage so data survives reloads.
+ *
+ * Build 18 (P0 fix): the check is SYNCHRONOUS. Build 17 used a top-level `await` on an async probe
+ * and a lazy `import("fake-indexeddb")`; top-level await blocks the whole module graph, so if the
+ * probe or the chunk never settled (service worker, Lockdown), React never mounted and the app sat on
+ * the splash/loading screen forever. Now:
+ *  - try indexedDB.open() synchronously: if it throws (Lockdown throws SecurityError) -> fallback;
+ *  - if localStorage already holds a fallback copy (from an earlier session) -> fallback, so the data
+ *    is readable even if the native DB misbehaves;
+ *  - fake-indexeddb is bundled statically (no extra network chunk).
+ *  - If the native DB only fails asynchronously, db.ts wraps it in a guarded factory that switches
+ *    Dexie over to the fallback (see db.ts).
  */
 export type StorageMode = "indexeddb" | "localstorage";
 
 const PROBE_NAME = "fussga-idb-probe";
-const PROBE_TIMEOUT_MS = 3000;
+export const LS_SNAPSHOT_KEY = "fussga-ls-db-v1";
 
-async function nativeIndexedDbUsable(): Promise<boolean> {
-  let idb: IDBFactory | undefined;
-  try {
-    idb = globalThis.indexedDB;
-  } catch {
-    return false;
-  }
-  if (!idb || typeof idb.open !== "function") return false;
-  return new Promise<boolean>((resolve) => {
-    let done = false;
-    const finish = (ok: boolean) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
-    const timer = setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
-    try {
-      const req = idb!.open(PROBE_NAME);
-      req.onsuccess = () => {
-        try { req.result.close(); } catch { /* ignore */ }
-        try { idb!.deleteDatabase(PROBE_NAME); } catch { /* ignore */ }
-        finish(true);
-      };
-      req.onerror = () => finish(false);
-      req.onblocked = () => finish(true);
-    } catch {
-      finish(false);
-    }
-  });
-}
+type IdbDeps = { indexedDB: IDBFactory; IDBKeyRange: typeof IDBKeyRange };
 
 function install(name: string, value: unknown) {
   const g = globalThis as unknown as Record<string, unknown>;
@@ -45,17 +31,49 @@ function install(name: string, value: unknown) {
   try { Object.defineProperty(globalThis, name, { value, writable: true, configurable: true }); } catch { /* ignore */ }
 }
 
-let mode: StorageMode = "indexeddb";
-/** Explicit IndexedDB implementation for Dexie (fallback mode only); Dexie may have captured the native one already. */
-let deps: { indexedDB: IDBFactory; IDBKeyRange: typeof IDBKeyRange } | undefined;
-if (!(await nativeIndexedDbUsable())) {
+/** Synchronous usability check. Returns false when opening IndexedDB throws. */
+function nativeIndexedDbThrows(): boolean {
+  let idb: IDBFactory | undefined;
   try {
-    const fake = await import("fake-indexeddb");
-    const factory = new fake.IDBFactory();
-    deps = { indexedDB: factory, IDBKeyRange: fake.IDBKeyRange as unknown as typeof IDBKeyRange };
-    install("indexedDB", factory);
+    idb = globalThis.indexedDB;
+  } catch {
+    return true;
+  }
+  if (!idb || typeof idb.open !== "function") return true;
+  try {
+    const req = idb.open(PROBE_NAME);
+    // Best-effort cleanup; never wait for it.
+    try {
+      req.onsuccess = () => {
+        try { req.result.close(); } catch { /* ignore */ }
+        try { idb!.deleteDatabase(PROBE_NAME); } catch { /* ignore */ }
+      };
+      req.onerror = () => { /* async failure: handled by the guarded factory in db.ts */ };
+    } catch { /* ignore */ }
+    return false;
+  } catch (error) {
+    ocrLog(`storage: native IndexedDB.open threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+    return true;
+  }
+}
+
+let fallbackFactory: IDBFactory | undefined;
+function getFallbackFactory(): IDBFactory {
+  if (!fallbackFactory) fallbackFactory = new fakeIndexedDb.IDBFactory();
+  return fallbackFactory;
+}
+
+export function fallbackDeps(): IdbDeps {
+  return { indexedDB: getFallbackFactory(), IDBKeyRange: fakeIndexedDb.IDBKeyRange as unknown as typeof IDBKeyRange };
+}
+
+let mode: StorageMode = "indexeddb";
+if (nativeIndexedDbThrows()) {
+  try {
+    const deps = fallbackDeps();
+    install("indexedDB", deps.indexedDB);
     // The key range must come from the same implementation (a native IDBKeyRange makes the shim throw DataError).
-    install("IDBKeyRange", fake.IDBKeyRange);
+    install("IDBKeyRange", deps.IDBKeyRange);
     mode = "localstorage";
   } catch (error) {
     console.warn("[storage] fallback IndexedDB could not be installed", error);
@@ -63,5 +81,5 @@ if (!(await nativeIndexedDbUsable())) {
 }
 
 export const storageMode: StorageMode = mode;
-export const fallbackIdbDeps = deps;
-export const LS_SNAPSHOT_KEY = "fussga-ls-db-v1";
+/** Explicit IndexedDB implementation for Dexie (fallback mode only); Dexie may have captured the native one already. */
+export const fallbackIdbDeps: IdbDeps | undefined = mode === "localstorage" ? fallbackDeps() : undefined;

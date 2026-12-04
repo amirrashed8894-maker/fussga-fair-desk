@@ -1,4 +1,5 @@
 import { describeError, removePendingClient } from "../lib/saveStore";
+import { markClientDeleted, removeFromFallbackSnapshot } from "../lib/lsStore";
 import { ocrLog } from "../lib/ocrDebug";
 import { mergePendingClients, pendingOrdersFor, usePendingSaves } from "../lib/pendingView";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -8,6 +9,7 @@ import { ReportModal } from "../components/ReportModal";
 import { Badge, Button, EmptyState } from "../components/ui";
 import { buildReportModel } from "../lib/buildReport";
 import { db } from "../lib/db";
+import { useBootTimeout } from "../lib/useBootTimeout";
 import { resolveFair } from "../lib/fairs";
 import { mmRangeText } from "../lib/sizeText";
 import { previewUrl, revokePreviewUrl } from "../lib/binary";
@@ -34,6 +36,7 @@ export function ClientPage() {
   const [model, setModel] = useState<ReportModel | null>(null);
   const [busy, setBusy] = useState<ReportVariant | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
+  const bootTimedOut = useBootTimeout();
   const location = useLocation();
   const [justSaved, setJustSaved] = useState(Boolean((location.state as { saved?: boolean } | null)?.saved));
 
@@ -56,7 +59,7 @@ export function ClientPage() {
   }, [client]);
 
   if (!client || !fair || !orders) {
-    if (client === undefined || (fair === undefined && storedFair === undefined) || orders === undefined) return <p>{t.loading}</p>;
+    if (!bootTimedOut && (client === undefined || (fair === undefined && storedFair === undefined) || orders === undefined)) return <p>{t.loading}</p>;
     return <EmptyState title={t.clientMissing} body={t.savedLocal} />;
   }
 
@@ -78,16 +81,25 @@ export function ClientPage() {
 
   async function remove() {
     if (!confirm(t.deleteClient)) return;
+    // Build 18: record the deletion locally first, so it sticks even if the database never answers.
+    removePendingClient(clientId);
+    markClientDeleted(clientId);
+    removeFromFallbackSnapshot(clientId);
     try {
-      await db.transaction("rw", db.clients, db.orders, db.reports, async () => {
-        await db.orders.where("clientId").equals(clientId).delete();
-        await db.reports.where("clientId").equals(clientId).delete();
-        await db.clients.delete(clientId);
-      });
+      await Promise.race([
+        db.transaction("rw", db.clients, db.orders, db.reports, async () => {
+          await db.orders.where("clientId").equals(clientId).delete();
+          await db.reports.where("clientId").equals(clientId).delete();
+          await db.clients.delete(clientId);
+        }),
+        new Promise((_, reject) => window.setTimeout(() => reject(new Error("TimeoutError: delete did not finish in 4s")), 4000)),
+      ]);
     } catch (error) {
       ocrLog(`delete: IndexedDB failed ${describeError(error)}`);
     }
     removePendingClient(clientId);
+    markClientDeleted(clientId);
+    removeFromFallbackSnapshot(clientId);
     navigate(`/fair/${fairId}`);
   }
 
