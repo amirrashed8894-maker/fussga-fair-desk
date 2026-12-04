@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
 import { ensureSeed } from "./lib/seed";
+import { installFallbackPersistence, migrateFallbackToIndexedDb, restoreFallbackStore } from "./lib/lsStore";
+import { flushPendingSaves } from "./lib/saveStore";
 import "./index.css";
 
 function Boot() {
@@ -10,7 +12,13 @@ function Boot() {
   useEffect(() => {
     // Never keep the user on the splash screen: show the app after 1.5 s even if IndexedDB is slow.
     const timer = window.setTimeout(() => setReady(true), 1500);
-    ensureSeed()
+    (async () => {
+      await restoreFallbackStore();
+      installFallbackPersistence();
+      await migrateFallbackToIndexedDb();
+      await flushPendingSaves().catch(() => 0);
+      await ensureSeed();
+    })()
       .catch((error) => console.warn("[seed]", error))
       .finally(() => {
         window.clearTimeout(timer);

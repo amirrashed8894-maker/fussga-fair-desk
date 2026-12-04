@@ -106,7 +106,7 @@ export function readPending(): PendingSave[] {
   }
 }
 
-function writePending(list: PendingSave[]) {
+export function writePending(list: PendingSave[]) {
   localStorage.setItem(PENDING_KEY, JSON.stringify(list));
 }
 
@@ -119,8 +119,13 @@ function queuePending(entry: PendingSave): boolean {
   } catch (error) {
     ocrLog(`pending queue: write failed ${describeError(error)}, retrying without photos`);
   }
-  // Out of localStorage space: drop photos from all queued entries.
-  const slim = list.map((p) => ({ ...p, client: { ...p.client, cardFront: null, cardBack: null } }));
+  // Out of localStorage space: first drop the high-quality PDF copies, then all photos.
+  const noHq = list.map((p) => ({ ...p, client: { ...p.client, cardFrontPdf: null, cardBackPdf: null } }));
+  try {
+    writePending(noHq);
+    return true;
+  } catch { /* fall through */ }
+  const slim = list.map((p) => ({ ...p, client: { ...p.client, cardFront: null, cardBack: null, cardFrontPdf: null, cardBackPdf: null } }));
   try {
     writePending(slim);
     return true;
@@ -221,4 +226,13 @@ export async function flushPendingSaves(): Promise<number> {
   } finally {
     flushing = false;
   }
+}
+
+/** Remove a client from the pending queue (used when it is deleted). */
+export function removePendingClient(clientId: string) {
+  try {
+    const list = readPending();
+    const rest = list.filter((p) => p.client.id !== clientId);
+    if (rest.length !== list.length) writePending(rest);
+  } catch { /* ignore */ }
 }

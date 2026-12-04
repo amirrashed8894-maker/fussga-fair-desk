@@ -69,24 +69,54 @@ export function countryFromPhone(phone: string | undefined): CountryEntry | unde
   return pref;
 }
 
-// ---- Ports (UN/LOCODE seaports), lazy-loaded from a bundled offline JSON ----
-export type PortEntry = [code: string, name: string];
-let portsPromise: Promise<Record<string, PortEntry[]>> | null = null;
+// ---- Ports (UN/LOCODE function-1 seaports + inland container ports), lazy-loaded per country ----
+/** [LOCODE location part, English name, Arabic name?, extra search aliases?] */
+export type PortEntry = [code: string, name: string, ar?: string, alias?: string];
+const countryPorts = new Map<string, Promise<PortEntry[]>>();
+let allPortsPromise: Promise<Record<string, PortEntry[]>> | null = null;
 
+/** Ports of one country (ISO-2), from /geo/ports/<CC>.json (precached by the service worker for offline use). */
+export function loadCountryPorts(country: string): Promise<PortEntry[]> {
+  const cc = country.toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc)) return Promise.resolve([]);
+  let p = countryPorts.get(cc);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}geo/ports/${cc}.json`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => {
+        countryPorts.delete(cc);
+        return [];
+      });
+    countryPorts.set(cc, p);
+  }
+  return p;
+}
+
+/** All countries' ports (for the "all countries" search). */
 export function loadPorts(): Promise<Record<string, PortEntry[]>> {
-  if (!portsPromise) {
-    portsPromise = fetch(`${import.meta.env.BASE_URL}geo/ports.json`)
+  if (!allPortsPromise) {
+    allPortsPromise = fetch(`${import.meta.env.BASE_URL}geo/ports.json`)
       .then((r) => (r.ok ? r.json() : {}))
       .catch(() => {
-        portsPromise = null;
+        allPortsPromise = null;
         return {};
       });
   }
-  return portsPromise;
+  return allPortsPromise;
 }
 
-export function searchPorts(list: PortEntry[], query: string): PortEntry[] {
+export function portLabel(entry: PortEntry, lang: Lang3): string {
+  const [, name, ar] = entry;
+  return lang === "ar" && ar ? `${ar} · ${name}` : name;
+}
+
+export function portSearchText(entry: PortEntry, country: string): string {
+  const [code, name, ar, alias] = entry;
+  return [name, ar, alias, code, `${country}${code}`, `${country} ${code}`].filter(Boolean).join(" ");
+}
+
+export function searchPorts(list: PortEntry[], query: string, country = ""): PortEntry[] {
   const q = fold(query);
   if (!q) return list;
-  return list.filter(([code, name]) => fold(name).includes(q) || code.toLowerCase().startsWith(q));
+  return list.filter((entry) => fold(portSearchText(entry, country)).includes(q));
 }

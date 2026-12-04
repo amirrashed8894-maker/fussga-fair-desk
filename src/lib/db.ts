@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { fallbackIdbDeps } from "./storageBoot";
 import type { Client, Fair, OrderLine, Product, ReportRecord, SettingRow } from "./types";
 
 export class FussgaDB extends Dexie {
@@ -10,7 +11,7 @@ export class FussgaDB extends Dexie {
   settings!: Table<SettingRow, string>;
 
   constructor() {
-    super("fussga-agrofoods");
+    super("fussga-agrofoods", fallbackIdbDeps ? { indexedDB: fallbackIdbDeps.indexedDB, IDBKeyRange: fallbackIdbDeps.IDBKeyRange } : undefined);
     this.version(1).stores({
       fairs: "id, createdAt",
       clients: "id, fairId, updatedAt",

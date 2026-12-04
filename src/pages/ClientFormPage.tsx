@@ -11,15 +11,16 @@ import type { RiskColor } from "../lib/types";
 import { OrderEditor, withSnapshots } from "../components/OrderEditor";
 import { ChipInput } from "../components/ChipInput";
 import { ComboBox, type ComboOption } from "../components/ComboBox";
-import { countryFromPhone, countryName, findCountryEntry, flagEmoji, loadPorts, sortedCountries, type PortEntry } from "../lib/geo";
+import { countryFromPhone, countryName, findCountryEntry, flagEmoji, loadCountryPorts, loadPorts, portLabel, portSearchText, sortedCountries, type PortEntry } from "../lib/geo";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
 import { useI18n } from "../lib/i18n";
 import { compressForStorage, compressImage } from "../lib/images";
+import { isFallbackStore } from "../lib/lsStore";
 import { saveClientRecord } from "../lib/saveStore";
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/formDraft";
 import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
-import { OcrTimeoutError, recognizeCard, warmUpOcr } from "../lib/ocr";
+import { OcrServerBusyError, OcrTimeoutError, recognizeCard, warmUpOcr } from "../lib/ocr";
 import { ocrLog } from "../lib/ocrDebug";
 import { parseCardText, type ParsedCard } from "../lib/parseCard";
 import type { Client, ClientType, Interest, OrderLine, Product } from "../lib/types";
@@ -136,17 +137,41 @@ export function ClientFormPage() {
     () => sortedCountries(geoLang).map((c) => ({ key: c.c, label: countryName(c, geoLang), prefix: flagEmoji(c.c), hint: c.dial ? `+${c.dial}` : undefined, search: `${c.en} ${c.ar} ${c.tr} ${c.c}` })),
     [geoLang],
   );
-  const [portsByCountry, setPortsByCountry] = useState<Record<string, PortEntry[]> | null>(null);
+  // Port list filter: "" = client's country, "*" = all countries, or a specific ISO-2 country.
+  const [portCountry, setPortCountry] = useState("");
+  const portScope = portCountry === "*" ? "*" : portCountry || countryEntry?.c || "*";
+  const [portData, setPortData] = useState<{ scope: string; byCountry: Record<string, PortEntry[]> } | null>(null);
   const [portsLoading, setPortsLoading] = useState(false);
   useEffect(() => {
-    if (portsByCountry) return;
+    let cancelled = false;
     setPortsLoading(true);
-    void loadPorts().then((data) => { setPortsByCountry(data); setPortsLoading(false); });
-  }, [portsByCountry]);
+    const load = portScope === "*"
+      ? loadPorts()
+      : loadCountryPorts(portScope).then((list) => ({ [portScope]: list }));
+    void load.then((byCountry) => {
+      if (cancelled) return;
+      setPortData({ scope: portScope, byCountry });
+      setPortsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [portScope]);
   const portOptions = useMemo<ComboOption[]>(() => {
-    const list = countryEntry && portsByCountry ? portsByCountry[countryEntry.c] ?? [] : [];
-    return list.map(([code, name]) => ({ key: `${countryEntry?.c}${code}`, label: name, hint: `${countryEntry?.c}${code}` }));
-  }, [countryEntry, portsByCountry]);
+    if (!portData || portData.scope !== portScope) return [];
+    const all = portScope === "*";
+    const out: ComboOption[] = [];
+    for (const [cc, list] of Object.entries(portData.byCountry)) {
+      for (const entry of list) {
+        out.push({
+          key: `${cc}${entry[0]}`,
+          label: portLabel(entry, geoLang),
+          hint: `${cc}${entry[0]}`,
+          prefix: all ? flagEmoji(cc) : undefined,
+          search: portSearchText(entry, cc),
+        });
+      }
+    }
+    return out;
+  }, [portData, portScope, geoLang]);
 
   // Auto-pick the country from an international phone code while the country is still empty.
   useEffect(() => {
@@ -313,9 +338,9 @@ export function ClientFormPage() {
     } catch (reason) {
       if (run !== ocrRun.current) return;
       if (ocrWatchdog.current) clearTimeout(ocrWatchdog.current);
-      if (!(reason instanceof OcrTimeoutError)) console.error(reason);
+      if (!(reason instanceof OcrTimeoutError) && !(reason instanceof OcrServerBusyError)) console.warn("[ocr]", reason);
       setStatus("");
-      setOcrProblem(reason instanceof OcrTimeoutError ? t.ocrTimeout : t.ocrFailed);
+      setOcrProblem(reason instanceof OcrServerBusyError ? t.ocrServerBusy : reason instanceof OcrTimeoutError ? t.ocrTimeout : t.ocrFailed);
     }
   }
 
@@ -364,9 +389,14 @@ export function ClientFormPage() {
     ocrLog(`save: pressed (orders ${lines.length}, front photo ${front ? "yes" : "no"})`);
     // iOS Safari cannot store Blobs in IndexedDB: persist card images as data: URL strings, JPEG <=1200px q0.7.
     // Never let an image conversion failure block the save.
-    const [frontStored, backStored] = await Promise.all([
-      compressForStorage(front).catch(() => toDataUrl(front).catch(() => null)),
-      compressForStorage(back).catch(() => toDataUrl(back).catch(() => null)),
+    // Lockdown/localStorage mode: smaller working copies (800px q0.6) to fit the ~5 MB browser quota.
+    const [edge, quality] = isFallbackStore ? [800, 0.6] : [1200, 0.7];
+    const [frontStored, backStored, frontPdf, backPdf] = await Promise.all([
+      compressForStorage(front, edge, quality).catch(() => toDataUrl(front).catch(() => null)),
+      compressForStorage(back, edge, quality).catch(() => toDataUrl(back).catch(() => null)),
+      // Sharp copies for the PDF (JPEG 1600px q0.85); the store drops them first if space runs out.
+      compressForStorage(front, 1600, 0.85).catch(() => null),
+      compressForStorage(back, 1600, 0.85).catch(() => null),
     ]);
     const client: Client = {
       ...draft,
@@ -374,6 +404,8 @@ export function ClientFormPage() {
       fairId,
       cardFront: frontStored,
       cardBack: backStored,
+      cardFrontPdf: frontPdf,
+      cardBackPdf: backPdf,
       createdBy: existing?.createdBy ?? (clientId ? undefined : creator),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -451,8 +483,8 @@ export function ClientFormPage() {
           <div className="rounded-2xl border border-crimson-700/30 bg-cream p-3" data-testid="ocr-error" role="alert">
             <p className="text-sm font-semibold text-crimson-700">{ocrProblem}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {front && <Button type="button" onClick={() => void runOcr(front)}>{t.ocrRetry}</Button>}
-              <Button type="button" variant="ghost" onClick={() => { setOcrProblem(""); document.querySelector<HTMLInputElement>('input[data-identity="company"]')?.focus(); }}>{t.ocrFillManually}</Button>
+              {front && <Button type="button" variant="ghost" data-testid="ocr-retry" onClick={() => void runOcr(front)}>{t.ocrRetry}</Button>}
+              <Button type="button" data-testid="ocr-fill-manually" onClick={() => { setOcrProblem(""); const el = document.querySelector<HTMLInputElement>('input[data-identity="company"]'); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus(); }}>✍️ {t.ocrFillManually}</Button>
             </div>
           </div>
         )}
@@ -517,13 +549,26 @@ export function ClientFormPage() {
           />
         </div>
         <div>
-          <span className="mb-1 block text-xs font-semibold tracking-wide text-crimson-900/70">{t.destinationPort}</span>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="block text-xs font-semibold tracking-wide text-crimson-900/70">{t.destinationPort}</span>
+            <select
+              data-testid="port-country"
+              aria-label={t.portCountryFilter}
+              value={portCountry}
+              onChange={(event) => setPortCountry(event.target.value)}
+              className="max-w-[55%] rounded-lg border border-crimson-900/15 bg-white px-2 py-1 text-xs"
+            >
+              <option value="">{countryEntry ? `${flagEmoji(countryEntry.c)} ${countryName(countryEntry, geoLang)}` : t.portAllCountries}</option>
+              <option value="*">🌍 {t.portAllCountries}</option>
+              {sortedCountries(geoLang).map((c) => <option key={c.c} value={c.c}>{flagEmoji(c.c)} {countryName(c, geoLang)}</option>)}
+            </select>
+          </div>
           <ComboBox
             value={draft.destinationPort ?? ""}
             ariaLabel={t.destinationPort}
             options={portOptions}
             loading={portsLoading}
-            placeholder={countryEntry ? t.searchPort : t.portFreeText}
+            placeholder={t.searchPortAny}
             emptyText={t.noMatchFreeText}
             onChange={(value) => setDraft((current) => ({ ...current, destinationPort: value }))}
           />

@@ -1,3 +1,5 @@
+import { describeError, removePendingClient } from "../lib/saveStore";
+import { ocrLog } from "../lib/ocrDebug";
 import { mergePendingClients, pendingOrdersFor, usePendingSaves } from "../lib/pendingView";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
@@ -76,11 +78,16 @@ export function ClientPage() {
 
   async function remove() {
     if (!confirm(t.deleteClient)) return;
-    await db.transaction("rw", db.clients, db.orders, db.reports, async () => {
-      await db.orders.where("clientId").equals(clientId).delete();
-      await db.reports.where("clientId").equals(clientId).delete();
-      await db.clients.delete(clientId);
-    });
+    try {
+      await db.transaction("rw", db.clients, db.orders, db.reports, async () => {
+        await db.orders.where("clientId").equals(clientId).delete();
+        await db.reports.where("clientId").equals(clientId).delete();
+        await db.clients.delete(clientId);
+      });
+    } catch (error) {
+      ocrLog(`delete: IndexedDB failed ${describeError(error)}`);
+    }
+    removePendingClient(clientId);
     navigate(`/fair/${fairId}`);
   }
 
@@ -155,7 +162,7 @@ export function ClientPage() {
       <VerificationPanel
         input={{ company: client.company || client.fullName, country: client.country, emails: client.emails, website: client.website }}
         value={client.verification}
-        onChange={(verification) => { void db.clients.update(client.id, { verification }); }}
+        onChange={(verification) => { void db.clients.update(client.id, { verification }).catch(() => undefined); }}
       />
 
       <section className="rounded-3xl bg-white p-4">
@@ -165,7 +172,7 @@ export function ClientPage() {
           {orders.map((order) => (
             <article key={order.id} className="rounded-2xl bg-cream p-3 text-sm">
               <p className="font-semibold">{order.snapshot?.productEn}{order.snapshot?.productAr ? ` · ${order.snapshot?.productAr}` : ""}</p>
-              <p className="text-crimson-900/70">{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", "), mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")].filter(Boolean).join(" · ")}</p>
+              <p className="text-crimson-900/70">{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", ")].filter(Boolean).join(" · ")}{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", ")].filter(Boolean).length && mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent") ? " · " : ""}{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent") ? <bdi dir="ltr">{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")}</bdi> : null}</p>
               <p className="font-semibold">{[order.quantity, order.unit === "tons" ? t.unitTon : order.unit === "container40" || order.unit === "containers" ? t.unitC40 : order.unit === "container20" ? t.unitC20 : order.unit].filter(Boolean).join(" ")}</p>
               {(order.price || order.period || order.notes) && <p className="text-crimson-900/70">{[order.price && `${order.price} ${order.currency} ${order.incoterm}`, order.period, order.notes].filter(Boolean).join(" · ")}</p>}
               {order.port && <p className="text-crimson-900/70">{order.port}</p>}

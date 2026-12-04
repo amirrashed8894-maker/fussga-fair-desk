@@ -19,6 +19,7 @@
     "@zxing/browser": "^0.2.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
+    "fake-indexeddb": "^6.2.9",
     "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",

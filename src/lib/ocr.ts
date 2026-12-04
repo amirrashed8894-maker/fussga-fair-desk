@@ -15,6 +15,13 @@ export function markWorkerCreationFailed(reason: string) {
   if (!workerCreationFailed) ocrLog(`local engine: Worker creation failed (${reason}); using server OCR`);
   workerCreationFailed = true;
 }
+export class OcrServerBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OcrServerBusyError";
+  }
+}
+
 export function workersSupported() {
   try {
     return !workerCreationFailed && typeof Worker !== "undefined" && typeof WebAssembly !== "undefined";
@@ -171,6 +178,14 @@ export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgres
         void terminateOcrWorker();
         startRemote("local failed");
       } else if (localFailed) {
+        if (!weakLocal && /HTTP (429|5\d\d)|limit|busy|Failed to fetch|Load failed|NetworkError/i.test(error instanceof Error ? error.message : String(error))) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(stallTimer);
+          clearTimeout(totalTimer);
+          reject(new OcrServerBusyError(error instanceof Error ? error.message : String(error)));
+          return;
+        }
         giveUp();
       } else if (localDone && weakLocal && weakLocal.trim()) {
         finish(weakLocal, "local (weak)");

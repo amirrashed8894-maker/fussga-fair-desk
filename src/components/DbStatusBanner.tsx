@@ -1,3 +1,4 @@
+import { isFallbackStore } from "../lib/lsStore";
 import { useEffect, useState } from "react";
 import { flushPendingSaves, getDbState, installDbHandlers, readPending, subscribeDbState } from "../lib/saveStore";
 import { useI18n } from "../lib/i18n";
@@ -42,8 +43,8 @@ export function DbStatusBanner() {
     },
   };
   const l = lang === "ar" ? "ar" : lang === "tr" ? "tr" : "en";
-  const limited = (() => {
-    try { return typeof indexedDB === "undefined" || typeof WebAssembly === "undefined" || typeof Worker === "undefined"; } catch { return true; }
+  const limited = isFallbackStore || (() => {
+    try { return typeof WebAssembly === "undefined" || typeof Worker === "undefined"; } catch { return true; }
   })();
   const [limitedDismissed, setLimitedDismissed] = useState(() => {
     try { return sessionStorage.getItem("fussga-limited-banner") === "1"; } catch { return false; }

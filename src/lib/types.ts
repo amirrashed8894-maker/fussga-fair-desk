@@ -95,6 +95,9 @@ export type Client = {
   followUpDate: string;
   cardFront: StoredBinary;
   cardBack: StoredBinary;
+  /** Higher-quality copies of the card photos for the PDF (JPEG ~1600px q0.85); dropped when storage is tight. */
+  cardFrontPdf?: StoredBinary;
+  cardBackPdf?: StoredBinary;
   ocrText: string;
   createdAt: number;
   updatedAt: number;

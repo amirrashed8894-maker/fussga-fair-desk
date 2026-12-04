@@ -23,8 +23,8 @@ export async function buildReportModel(fair: Fair, client: Client, orders: Order
     orders,
     team: people,
     company,
-    cardFrontUrl: client.cardFront ? await toDataUrl(client.cardFront) : null,
-    cardBackUrl: client.cardBack ? await toDataUrl(client.cardBack) : null,
+    cardFrontUrl: client.cardFrontPdf ? await toDataUrl(client.cardFrontPdf) : client.cardFront ? await toDataUrl(client.cardFront) : null,
+    cardBackUrl: client.cardBackPdf ? await toDataUrl(client.cardBackPdf) : client.cardBack ? await toDataUrl(client.cardBack) : null,
     createdAt: Date.now(),
   };
 }

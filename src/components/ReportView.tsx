@@ -109,7 +109,7 @@ function SignatureBand({ model }: { model: ReportModel }) {
 function Footer({ model, page, pages }: { model: ReportModel; page: number; pages: number }) {
   const copy = reportCopy(model.variant);
   return (
-    <div style={{ marginTop: "auto" }}>
+    <div style={{ marginTop: "auto", flexShrink: 0 }}>
       <SignatureBand model={model} />
       <footer dir={model.dir} style={{ borderTop: `0.5mm solid ${goldDeep}`, background: "#fff", color: "#5C3A45", padding: "2mm 10mm 2.5mm", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", fontSize: "7.5px", lineHeight: 1.4 }}>
         <div style={{ fontWeight: 700, color: crimson }}>{isArabicCopy(model.variant) ? model.company.nameAr : model.company.nameEn}</div>
@@ -159,11 +159,34 @@ function Header({ model, slim = false }: { model: ReportModel; slim?: boolean })
   );
 }
 
+function cardSideLabels(variant: ReportModel["variant"]): [string, string] {
+  if (variant === "levent") return ["Front · Ön yüz", "Back · Arka yüz"];
+  return ["الوجه الأمامي · Front", "الوجه الخلفي · Back"];
+}
+
+/** One business-card image, fitted to its box; marked for high-resolution embedding in the PDF. */
+function CardImage({ src, caption, single = false }: { src: string | null; caption: string; single?: boolean }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", minHeight: 0, alignItems: "center" }}>
+      <div style={{ flex: 1, minHeight: 0, width: single ? "62%" : "100%", display: "flex", alignItems: "center", justifyContent: "center", border: `0.3mm solid ${goldDeep}`, borderRadius: "1.5mm", padding: "2mm", background: "#fff", boxSizing: "border-box" }}>
+        {src ? (
+          <img data-pdf-hq="card" src={src} alt="" style={{ maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto", objectFit: "contain", display: "block" }} />
+        ) : (
+          <div style={{ color: "#8A6070", fontSize: "9px" }}>—</div>
+        )}
+      </div>
+      <div style={{ marginTop: "1.2mm" }}><LabelStack label={caption} align="center" /></div>
+    </div>
+  );
+}
+
 function Portrait({ src, initials, size = "24mm" }: { src: string | null; initials: string; size?: string }) {
   // Painted as a CSS background: WebKit's html-to-image drops <img> content inside clipped
   // (overflow: hidden / border-radius) boxes when rasterising to canvas for the PDF.
   return (
     <div
+      data-pdf-hq={src ? "portrait" : undefined}
+      data-pdf-src={src ?? undefined}
       style={{
         width: size,
         height: size,
@@ -398,6 +421,8 @@ export function ReportView({ model }: { model: ReportModel }) {
     ? "Levent KÖKLÜ with Amir Rashed · Levent KÖKLÜ ve Amir Rashed ile"
     : rosterFor(model).map((p) => personName(model.variant, p).primary).join(" + ");
 
+  // Destination port: client-level field, falling back to a port typed on a product row.
+  const destinationPort = (client.destinationPort ?? "").trim() || (model.orders.find((o) => (o.port ?? "").trim())?.port ?? "").trim();
   const hasNotes = Boolean(client.notes && client.notes.trim());
   const hasRequirements = Boolean(client.requirements && client.requirements.trim());
   const hasCheck = Boolean(client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources));
@@ -405,8 +430,6 @@ export function ReportView({ model }: { model: ReportModel }) {
     { label: copy.company, value: client.company, span: true },
     { label: copy.name, value: client.fullName },
     { label: copy.title, value: client.jobTitle },
-    { label: copy.country, value: client.country },
-    { label: b.destinationPort, value: client.destinationPort ?? "" },
     { label: copy.city, value: client.city },
     { label: copy.phone, value: client.phone },
     { label: copy.mobile, value: client.mobile },
@@ -433,7 +456,7 @@ export function ReportView({ model }: { model: ReportModel }) {
     <div style={{ display: "flex", flexDirection: "column", gap: "8mm" }}>
       <Sheet dir={model.dir}>
         <Header model={model} />
-        <div style={{ padding: "5mm 10mm 4mm", flex: 1, display: "flex", flexDirection: "column", gap: "6mm" }}>
+        <div style={{ padding: "5mm 10mm 4mm", flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: "5mm" }}>
           {/* Title + document meta */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "6mm" }}>
             <div>
@@ -452,47 +475,58 @@ export function ReportView({ model }: { model: ReportModel }) {
             </table>
           </div>
 
-          {/* Client info + card thumbnail */}
-          <SectionTitle label={copy.client} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 46mm", gap: "4mm", alignItems: "start" }}>
+          {/* 1. Client info (full width) */}
+          <div>
+            <SectionTitle label={copy.client} />
             <InfoTable rows={infoRows} />
-            <div style={{ border: `0.3mm solid ${goldDeep}`, borderRadius: "1.5mm", padding: "2mm", background: "#fff" }}>
-              <div style={{ marginBottom: "1.2mm" }}><LabelStack label={copy.card} align="center" /></div>
-              {model.cardFrontUrl ? (
-                <img src={model.cardFrontUrl} alt="" style={{ width: "100%", maxHeight: "30mm", objectFit: "contain", display: "block", border: `0.2mm solid ${line}` }} />
-              ) : (
-                <div style={{ height: "24mm", border: `0.2mm dashed ${line}`, display: "flex", alignItems: "center", justifyContent: "center", color: "#8A6070", fontSize: "8px" }}>—</div>
-              )}
-              {model.cardBackUrl && (
-                <img src={model.cardBackUrl} alt="" style={{ width: "100%", maxHeight: "26mm", objectFit: "contain", display: "block", marginTop: "1.5mm", border: `0.2mm solid ${line}` }} />
-              )}
-            </div>
           </div>
 
-          {/* Products requested */}
+          {/* 2. Products requested */}
           <div>
             <SectionTitle label={copy.orders} />
             <OrderTable model={model} rows={firstRows} startIndex={0} />
           </div>
 
-          {/* Preferences / notes + company check: sized to content, hidden when empty. */}
+          {/* 3. Client requirements / notes + company check */}
           {hasNotes || hasCheck || hasRequirements ? (
             <div style={{ display: "grid", gridTemplateColumns: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length > 1 ? "1fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
               {hasRequirements && (
                 <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, gridColumn: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length === 3 ? "1 / -1" : undefined }}>
                   <LabelStack label={b.requirements} />
-                  <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.requirements}</div>
+                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.requirements}</div>
                 </div>
               )}
               {hasNotes && (
                 <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream }}>
                   <LabelStack label={b.preferences} />
-                  <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes}</div>
+                  <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes}</div>
                 </div>
               )}
               {hasCheck ? <CompanyCheck model={model} /> : null}
             </div>
           ) : null}
+
+          {/* 4. Destination port + country (always printed) */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", border: `0.4mm solid ${goldDeep}`, borderRadius: "1.5mm", overflow: "hidden", background: cream }} data-testid="report-destination">
+            {[
+              { label: b.destinationPort, value: destinationPort },
+              { label: copy.country, value: client.country },
+            ].map((item, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: "3mm", padding: "2.5mm 3.5mm", borderInlineStart: i ? `0.3mm solid ${goldDeep}` : undefined }}>
+                <div style={{ flexShrink: 0 }}><LabelStack label={item.label} /></div>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: crimson, minWidth: 0 }}><Value value={item.value} size="13px" /></div>
+              </div>
+            ))}
+          </div>
+
+          {/* 5. Business card: front and back side by side, about half the page width each. Grows to fill the page. */}
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <SectionTitle label={copy.card} />
+            <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: model.cardBackUrl ? "1fr 1fr" : "1fr", gap: "5mm", alignItems: "stretch" }}>
+              <CardImage src={model.cardFrontUrl} caption={cardSideLabels(model.variant)[0]} single={!model.cardBackUrl} />
+              {model.cardBackUrl && <CardImage src={model.cardBackUrl} caption={cardSideLabels(model.variant)[1]} />}
+            </div>
+          </div>
         </div>
         <Footer model={model} page={1} pages={pages} />
       </Sheet>
