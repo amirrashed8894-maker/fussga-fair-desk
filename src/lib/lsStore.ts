@@ -60,8 +60,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 /** Restore the localStorage copy into the in-memory DB (fallback mode, at startup before seeding). */
-export async function restoreFallbackStore(): Promise<void> {
-  if (!fallbackActive()) return;
+export async function restoreFallbackStore(): Promise<boolean> {
+  if (!fallbackActive()) return true;
   try {
     await withTimeout(db.open(), 5000, "fallback DB open");
     const counts: string[] = [];
@@ -89,8 +89,94 @@ export async function restoreFallbackStore(): Promise<void> {
       }
     }), 5000, "fallback restore");
     ocrLog(`storage: localStorage fallback store restored (${counts.join(", ")})`);
+    markRestored();
+    return true;
   } catch (error) {
     ocrLog(`storage: restore failed ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+    return false;
+  }
+}
+
+/** Build 19: false until the localStorage snapshot has been loaded into the in-memory fallback DB. */
+let restoredOk = false;
+const restoreListeners = new Set<() => void>();
+export function isSnapshotRestored(): boolean { return restoredOk; }
+export function onSnapshotRestored(fn: () => void) { restoreListeners.add(fn); return () => { restoreListeners.delete(fn); }; }
+function markRestored() {
+  if (restoredOk) return;
+  restoredOk = true;
+  restoreListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+}
+
+type SnapTable = "fairs" | "clients" | "orders" | "products" | "reports" | "settings";
+
+/**
+ * Build 19: every stored row of a table, read straight from localStorage (pending queue is separate):
+ * the fallback snapshot plus, after a migration to native IndexedDB, the migrated backup copy.
+ * Used by the client page / lists so a record is found even when the DB (or its restore) failed.
+ */
+export function readSnapshotRows<T = Record<string, unknown>>(table: SnapTable): T[] {
+  const rows = readTable(table);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? "";
+      if (!k.startsWith(MIGRATED_BACKUP_PREFIX) || !k.endsWith(`:${table}`)) continue;
+      try {
+        const extra = JSON.parse(localStorage.getItem(k) ?? "[]");
+        if (Array.isArray(extra)) rows.push(...extra.filter((r) => r && typeof r === "object"));
+      } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  return rows as T[];
+}
+
+/**
+ * Build 19: merge rows into the localStorage snapshot of a table (newer updatedAt wins).
+ * Synchronous and independent of IndexedDB, so a save is durable even if the DB write failed.
+ */
+export function upsertSnapshotRows(table: SnapTable, incoming: Record<string, unknown>[]): boolean {
+  if (!incoming.length) return true;
+  try {
+    const keyPath = table === "settings" ? "key" : "id";
+    const rows = readTable(table);
+    const index = new Map<string, number>();
+    rows.forEach((r, i) => index.set(String(r[keyPath]), i));
+    for (const row of incoming) {
+      const k = String(row[keyPath]);
+      const at = index.get(k);
+      if (at === undefined) { index.set(k, rows.length); rows.push(row); continue; }
+      const existing = rows[at];
+      if (Number(existing.updatedAt ?? 0) > Number(row.updatedAt ?? 0)) continue;
+      rows[at] = row;
+    }
+    writeRowsSafe(table, rows);
+    return true;
+  } catch (error) {
+    ocrLog(`storage: snapshot upsert ${table} failed ${error instanceof Error ? error.name : String(error)}`);
+    return false;
+  }
+}
+
+/** Build 19: replace the snapshot orders of one client with the saved set (removed lines disappear). */
+export function replaceSnapshotOrders(clientId: string, orders: Record<string, unknown>[]): void {
+  try {
+    const rows = readTable("orders").filter((r) => String(r.clientId) !== String(clientId));
+    writeRows("orders", [...rows, ...orders]);
+  } catch (error) {
+    ocrLog(`storage: snapshot orders write failed ${error instanceof Error ? error.name : String(error)}`);
+  }
+}
+
+function writeRowsSafe(table: string, rows: Record<string, unknown>[]) {
+  try {
+    writeRows(table, rows);
+  } catch (error) {
+    if (table !== "clients") throw error;
+    // Quota: drop heavy copies in steps.
+    for (const step of [stripHq, stripPhotos]) {
+      try { writeRows(table, rows.map(step)); return; } catch { /* next */ }
+    }
+    throw error;
   }
 }
 
@@ -114,6 +200,14 @@ export async function persistFallbackStore(all = false): Promise<boolean> {
   for (const name of tables) {
     const table = db.table(name);
     let rows = (await table.toArray()) as Row[];
+    if (!restoredOk) {
+      // Build 19: the snapshot was never loaded into the in-memory DB (restore failed). Never let the
+      // in-memory copy replace it: merge, keeping snapshot rows the DB does not have.
+      const keyPath = name === "settings" ? "key" : "id";
+      const inDb = new Set(rows.map((r) => String(r[keyPath])));
+      const keep = readTable(name).filter((r) => !inDb.has(String(r[keyPath])));
+      if (keep.length) rows = [...rows, ...keep];
+    }
     if (name === "clients" || name === "orders") {
       const deleted = readDeletedIds();
       if (deleted.size) rows = rows.filter((r) => !deleted.has(String(name === "clients" ? r.id : r.clientId)));
@@ -235,9 +329,10 @@ export async function migrateFallbackToIndexedDb(): Promise<number> {
  * Used so clients saved in fallback mode stay visible even if the native IndexedDB open hangs.
  */
 export function readFallbackRows<T = Record<string, unknown>>(table: "fairs" | "clients" | "orders" | "products" | "reports" | "settings"): T[] {
-  if (fallbackActive()) return []; // already restored into the in-memory DB
+  // Build 19: only skip the snapshot once it has really been restored into the in-memory DB.
+  if (fallbackActive() && restoredOk) return [];
   try {
-    return readTable(table) as T[];
+    return readSnapshotRows<T>(table);
   } catch {
     return [];
   }

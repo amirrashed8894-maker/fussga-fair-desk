@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { readPending } from "./saveStore";
-import { readDeletedIds, readFallbackRows } from "./lsStore";
+import { onSnapshotRestored, readDeletedIds, readFallbackRows } from "./lsStore";
 import type { Client, OrderLine } from "./types";
 import type { PendingSave } from "./saveStore";
 
@@ -33,10 +33,12 @@ export function usePendingSaves() {
     const refresh = () => setList(readPendingAndFallback());
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
+    const unsub = onSnapshotRestored(refresh);
     const timer = window.setInterval(refresh, 5000);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("focus", refresh);
+      unsub();
       window.clearInterval(timer);
     };
   }, []);

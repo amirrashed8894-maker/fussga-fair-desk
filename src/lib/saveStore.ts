@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { ocrLog } from "./ocrDebug";
+import { readDeletedIds, replaceSnapshotOrders, upsertSnapshotRows } from "./lsStore";
 import type { Client, OrderLine } from "./types";
 
 /**
@@ -12,9 +13,9 @@ import type { Client, OrderLine } from "./types";
  */
 
 export type SaveOutcome =
-  | { ok: true; where: "indexeddb" }
-  | { ok: true; where: "pending"; error: string }
-  | { ok: false; error: string };
+  | { ok: true; where: "indexeddb"; id: string }
+  | { ok: true; where: "pending"; error: string; id: string }
+  | { ok: false; error: string; id: string };
 
 export type PendingSave = { client: Client; orders: OrderLine[]; queuedAt: number; lastError?: string };
 
@@ -135,6 +136,21 @@ function queuePending(entry: PendingSave): boolean {
   }
 }
 
+/** Build 19: localStorage keys that hold saved clients, for diagnostics shown on the not-found page. */
+export function storageKeySummary(): string {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? "";
+      if (!/^fussga-(pending-saves|ls-db-v1:clients|ls-db-v1:orders|deleted-clients|ls-db-migrated)/.test(k)) continue;
+      let n = "?";
+      try { const j = JSON.parse(localStorage.getItem(k) ?? "[]"); n = Array.isArray(j) ? String(j.length) : "obj"; } catch { n = "bad"; }
+      out.push(`${k.replace("fussga-", "")}=${n}`);
+    }
+  } catch { /* ignore */ }
+  return out.join(", ");
+}
+
 /** Save client + orders. Never throws. Falls back to the pending queue if IndexedDB fails. */
 export async function saveClientRecord(client: Client, orders: OrderLine[]): Promise<SaveOutcome> {
   installDbHandlers();
@@ -155,6 +171,24 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
     return { ...o, id };
   });
 
+  // Build 19: write the record to localStorage synchronously FIRST, so it is durable and readable by
+  // the client page no matter what the database does (hang, throw, missing structuredClone, quota on
+  // a later mirror). A client saved again after a delete is no longer "deleted".
+  try {
+    const deleted = readDeletedIds();
+    if (deleted.has(safeClient.id)) {
+      deleted.delete(safeClient.id);
+      localStorage.setItem("fussga-deleted-clients", JSON.stringify([...deleted]));
+    }
+  } catch { /* ignore */ }
+  let localOk = false;
+  try {
+    localOk = upsertSnapshotRows("clients", [safeClient as unknown as Record<string, unknown>]);
+    replaceSnapshotOrders(safeClient.id, safeOrders as unknown as Record<string, unknown>[]);
+  } catch (error) {
+    ocrLog(`save: local snapshot write failed ${describeError(error)}`);
+  }
+
   const errors: string[] = [];
   try {
     try {
@@ -171,7 +205,7 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
     // Remove any older pending copy of this client.
     const rest = readPending().filter((p) => p.client.id !== safeClient.id);
     try { writePending(rest); } catch { /* ignore */ }
-    return { ok: true, where: "indexeddb" };
+    return { ok: true, where: "indexeddb", id: safeClient.id };
   } catch (error) {
     errors.push(describeError(error));
     ocrLog(`save: IndexedDB failed ${describeError(error)}`);
@@ -181,7 +215,7 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
       await writeIndexedDb({ ...safeClient, cardFront: null, cardBack: null }, safeOrders);
       ocrLog("save: ok in IndexedDB without photos; photos kept in pending queue");
       queuePending({ client: safeClient, orders: safeOrders, queuedAt: Date.now(), lastError: errors.join(" | ") });
-      return { ok: true, where: "indexeddb" };
+      return { ok: true, where: "indexeddb", id: safeClient.id };
     } catch (error) {
       errors.push(`without photos: ${describeError(error)}`);
       ocrLog(`save: IndexedDB without photos failed ${describeError(error)}`);
@@ -190,9 +224,13 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
   const queued = queuePending({ client: safeClient, orders: safeOrders, queuedAt: Date.now(), lastError: errors.join(" | ") });
   if (queued) {
     ocrLog("save: stored in localStorage pending queue, will retry");
-    return { ok: true, where: "pending", error: errors.join(" | ") };
+    return { ok: true, where: "pending", error: errors.join(" | "), id: safeClient.id };
   }
-  return { ok: false, error: errors.join(" | ") };
+  if (localOk) {
+    ocrLog("save: kept in localStorage snapshot");
+    return { ok: true, where: "pending", error: errors.join(" | "), id: safeClient.id };
+  }
+  return { ok: false, error: errors.join(" | "), id: safeClient.id };
 }
 
 let flushing = false;

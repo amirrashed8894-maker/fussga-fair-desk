@@ -438,15 +438,14 @@ export function ClientFormPage() {
       return;
     }
     setSaving(false);
-    if (outcome.where === "pending") {
-      setNotice(`${t.savedPending} [${outcome.error}]`);
-      ocrLog("save: pending, staying on form");
-      return;
-    }
+    // Build 19: the record is in localStorage (snapshot and/or pending queue) whatever the database did,
+    // so always open the client page, using the id the record was stored under.
+    const storedId = outcome.id || id;
+    if (outcome.where === "pending") ocrLog(`save: database unavailable, stored locally (${storedId})`);
     draftSaved.current = true;
     if (draftTimer.current) clearTimeout(draftTimer.current);
     clearFormDraft(draftKey);
-    navigate(`/fair/${fairId}/client/${id}`, { state: { saved: true } });
+    navigate(`/fair/${fairId}/client/${storedId}`, { state: { saved: true, savedClient: client, savedOrders: stored } });
   }
 
   if (!ready) return <p>{t.loading}</p>;

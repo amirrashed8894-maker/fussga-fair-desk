@@ -1,7 +1,7 @@
-import { describeError, removePendingClient } from "../lib/saveStore";
+import { describeError, removePendingClient, storageKeySummary } from "../lib/saveStore";
 import { markClientDeleted, removeFromFallbackSnapshot } from "../lib/lsStore";
 import { ocrLog } from "../lib/ocrDebug";
-import { mergePendingClients, pendingOrdersFor, usePendingSaves } from "../lib/pendingView";
+import { mergePendingClients, usePendingSaves } from "../lib/pendingView";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -15,35 +15,49 @@ import { mmRangeText } from "../lib/sizeText";
 import { previewUrl, revokePreviewUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import type { ReportModel } from "../lib/report";
-import type { OrderLine, ReportVariant } from "../lib/types";
+import type { Client, Fair, OrderLine, ReportVariant } from "../lib/types";
 import { RiskBadge } from "../components/RiskBadge";
 import { DeepCheckButton } from "../components/DeepCheckButton";
 import { VerificationPanel } from "../components/VerificationPanel";
 
+const sameId = (a: unknown, b: unknown) => a !== undefined && a !== null && b !== undefined && b !== null && String(a) === String(b);
+
 export function ClientPage() {
-  const { fairId = "", clientId = "" } = useParams();
+  const params = useParams();
+  const fairId = params.fairId ?? "";
+  let clientId = params.clientId ?? "";
+  try { clientId = decodeURIComponent(clientId); } catch { /* keep raw */ }
   const navigate = useNavigate();
   const { t, lang } = useI18n();
   const storedFair = useLiveQuery(() => db.fairs.get(fairId).catch(() => undefined), [fairId]);
-  const fair = resolveFair(storedFair, fairId);
+  const resolvedFair = resolveFair(storedFair, fairId);
+  // Build 19: an unknown fair id must not hide a saved client.
+  const fair: Fair | undefined = resolvedFair ?? (clientId ? { id: fairId, nameEn: fairId, nameAr: fairId, createdAt: 0 } as Fair : undefined);
   const storedClient = useLiveQuery(() => db.clients.get(clientId).catch(() => undefined), [clientId]);
   const storedOrders = useLiveQuery(() => db.orders.where("clientId").equals(clientId).toArray().catch(() => [] as OrderLine[]), [clientId]);
   const pendingSaves = usePendingSaves();
-  const client = mergePendingClients(storedClient ? [storedClient] : [], pendingSaves).find((c) => c.id === clientId);
-  const pendingOrders = pendingOrdersFor(pendingSaves, clientId);
-  const pendingIsNewer = Boolean(pendingSaves.find((p) => p.client.id === clientId && (p.client.updatedAt ?? 0) >= (storedClient?.updatedAt ?? 0)));
-  const orders = pendingOrders && (pendingIsNewer || !storedOrders?.length) ? pendingOrders : storedOrders;
+  const location = useLocation();
+  const navState = location.state as { saved?: boolean; savedClient?: Client; savedOrders?: OrderLine[] } | null;
+  const stateClient = navState?.savedClient && sameId(navState.savedClient.id, clientId) ? navState.savedClient : undefined;
+  // Build 19: look in every local source (DB / in-memory fallback, pending queue, fallback snapshot,
+  // and the record handed over by the save navigation), comparing ids as strings.
+  const found = mergePendingClients(storedClient ? [storedClient] : [], pendingSaves).find((c) => sameId(c.id, clientId));
+  const client = found ?? stateClient;
+  const pendingOrders = pendingSaves.find((p) => sameId(p.client.id, clientId))?.orders ?? null;
+  const pendingIsNewer = Boolean(pendingSaves.find((p) => sameId(p.client.id, clientId) && (p.client.updatedAt ?? 0) >= (storedClient?.updatedAt ?? 0)));
+  const orders: OrderLine[] | undefined = pendingOrders && (pendingIsNewer || !storedOrders?.length)
+    ? pendingOrders
+    : storedOrders ?? (client ? (stateClient && navState?.savedOrders ? navState.savedOrders : []) : undefined);
   const [model, setModel] = useState<ReportModel | null>(null);
   const [busy, setBusy] = useState<ReportVariant | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
   const bootTimedOut = useBootTimeout();
-  const location = useLocation();
-  const [justSaved, setJustSaved] = useState(Boolean((location.state as { saved?: boolean } | null)?.saved));
+  const [justSaved, setJustSaved] = useState(Boolean(navState?.saved));
 
   useEffect(() => {
     if (!justSaved) return;
-    // Drop the state so a reload/back doesn't show the toast again.
-    window.history.replaceState({}, "");
+    // Build 19: do NOT call history.replaceState here: it wipes React Router's history state, which
+    // carries the just-saved client used as a fallback source for this page.
     const timer = window.setTimeout(() => setJustSaved(false), 5000);
     return () => window.clearTimeout(timer);
   }, [justSaved]);
@@ -59,8 +73,14 @@ export function ClientPage() {
   }, [client]);
 
   if (!client || !fair || !orders) {
-    if (!bootTimedOut && (client === undefined || (fair === undefined && storedFair === undefined) || orders === undefined)) return <p>{t.loading}</p>;
-    return <EmptyState title={t.clientMissing} body={t.savedLocal} />;
+    // Build 19: never show "not found" right after a save, and give every source up to 2 s.
+    if (!bootTimedOut) return <p>{t.loading}</p>;
+    return (
+      <EmptyState
+        title={t.clientMissing}
+        body={`${t.savedLocal} · ID: ${clientId || "—"} · ${storageKeySummary() || "localStorage: —"}`}
+      />
+    );
   }
 
   const deepSummary = {
