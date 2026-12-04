@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { Button, Field, TextInput } from "../components/ui";
 import { OcrDebugPanel } from "../components/OcrDebugPanel";
+import { CloudStatusPanel } from "../components/CloudBadge";
 import { exportBackup, importBackup } from "../lib/backup";
 import { db } from "../lib/db";
 import { downloadBlob, squareCrop } from "../lib/images";
@@ -80,6 +81,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <h1 className="font-serif text-4xl text-crimson-800">{t.settings}</h1>
+      <CloudStatusPanel build={document.querySelector('meta[name="fussga-build"]')?.getAttribute("content") ?? "?"} />
       <p className="text-sm leading-6 text-crimson-900/70">{t.savedLocal}</p>
       {message && <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm font-semibold text-crimson-900">{message}</p>}
       <p className="text-xs font-semibold text-crimson-900/60" dir="ltr" data-testid="build-marker">

@@ -202,6 +202,8 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
       await writeIndexedDb(safeClient, safeOrders);
     }
     ocrLog(`save: ok in IndexedDB (orders ${safeOrders.length}, photo ${safeClient.cardFront ? "yes" : "no"})`);
+    // Build 20: upload to the cloud (queued, retried until confirmed).
+    void import("./cloud").then((m) => m.queueCloudSave(safeClient.id)).catch(() => undefined);
     // Remove any older pending copy of this client.
     const rest = readPending().filter((p) => p.client.id !== safeClient.id);
     try { writePending(rest); } catch { /* ignore */ }
@@ -214,6 +216,7 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
     try {
       await writeIndexedDb({ ...safeClient, cardFront: null, cardBack: null }, safeOrders);
       ocrLog("save: ok in IndexedDB without photos; photos kept in pending queue");
+      void import("./cloud").then((m) => m.queueCloudSave(safeClient.id)).catch(() => undefined);
       queuePending({ client: safeClient, orders: safeOrders, queuedAt: Date.now(), lastError: errors.join(" | ") });
       return { ok: true, where: "indexeddb", id: safeClient.id };
     } catch (error) {
@@ -224,10 +227,12 @@ export async function saveClientRecord(client: Client, orders: OrderLine[]): Pro
   const queued = queuePending({ client: safeClient, orders: safeOrders, queuedAt: Date.now(), lastError: errors.join(" | ") });
   if (queued) {
     ocrLog("save: stored in localStorage pending queue, will retry");
+    void import("./cloud").then((m) => m.queueCloudSave(safeClient.id)).catch(() => undefined);
     return { ok: true, where: "pending", error: errors.join(" | "), id: safeClient.id };
   }
   if (localOk) {
     ocrLog("save: kept in localStorage snapshot");
+    void import("./cloud").then((m) => m.queueCloudSave(safeClient.id)).catch(() => undefined);
     return { ok: true, where: "pending", error: errors.join(" | "), id: safeClient.id };
   }
   return { ok: false, error: errors.join(" | "), id: safeClient.id };

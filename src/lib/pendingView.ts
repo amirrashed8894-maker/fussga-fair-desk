@@ -36,11 +36,14 @@ export function usePendingSaves() {
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
     const unsub = onSnapshotRestored(refresh);
+    let unsubCloud = () => {};
+    void import("./cloud").then((m) => { unsubCloud = m.onCloudChange(refresh); }).catch(() => undefined);
     const timer = window.setInterval(refresh, 5000);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("focus", refresh);
       unsub();
+      unsubCloud();
       window.clearInterval(timer);
     };
   }, []);

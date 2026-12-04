@@ -19,6 +19,7 @@ import type { Client, Fair, OrderLine, ReportVariant } from "../lib/types";
 import { RiskBadge } from "../components/RiskBadge";
 import { DeepCheckButton } from "../components/DeepCheckButton";
 import { VerificationPanel } from "../components/VerificationPanel";
+import { CloudBadge } from "../components/CloudBadge";
 
 const sameId = (a: unknown, b: unknown) => a !== undefined && a !== null && b !== undefined && b !== null && String(a) === String(b);
 
@@ -42,12 +43,27 @@ export function ClientPage() {
   // Build 19: look in every local source (DB / in-memory fallback, pending queue, fallback snapshot,
   // and the record handed over by the save navigation), comparing ids as strings.
   const found = mergePendingClients(storedClient ? [storedClient] : [], pendingSaves).find((c) => sameId(c.id, clientId));
-  const client = found ?? stateClient;
+  // Build 20: the shared cloud copy (other team members' clients, or photos this device does not have).
+  const [cloudHit, setCloudHit] = useState<{ client: Client | null; orders: OrderLine[]; done: boolean }>({ client: null, orders: [], done: false });
+  const needCloud = !found || !found.cardFront;
+  useEffect(() => {
+    if (!clientId || !needCloud) return;
+    let alive = true;
+    void import("../lib/cloud").then((m) => m.fetchCloudClient(clientId)).then((r) => {
+      if (alive) setCloudHit({ client: r.client, orders: r.orders, done: true });
+    }).catch(() => { if (alive) setCloudHit((c) => ({ ...c, done: true })); });
+    return () => { alive = false; };
+  }, [clientId, needCloud]);
+  const cloudClient = cloudHit.client && sameId(cloudHit.client.id, clientId) ? cloudHit.client : undefined;
+  const client = found
+    ? (!found.cardFront && cloudClient?.cardFront ? { ...found, cardFront: cloudClient.cardFront, cardBack: found.cardBack ?? cloudClient.cardBack } : found)
+    : stateClient ?? cloudClient;
   const pendingOrders = pendingSaves.find((p) => sameId(p.client.id, clientId))?.orders ?? null;
   const pendingIsNewer = Boolean(pendingSaves.find((p) => sameId(p.client.id, clientId) && (p.client.updatedAt ?? 0) >= (storedClient?.updatedAt ?? 0)));
   const orders: OrderLine[] | undefined = pendingOrders && (pendingIsNewer || !storedOrders?.length)
     ? pendingOrders
-    : storedOrders ?? (client ? (stateClient && navState?.savedOrders ? navState.savedOrders : []) : undefined);
+    : (storedOrders && (storedOrders.length || !cloudClient || found) ? storedOrders : undefined)
+      ?? (client ? (stateClient && navState?.savedOrders ? navState.savedOrders : cloudClient ? cloudHit.orders : []) : undefined);
   const [model, setModel] = useState<ReportModel | null>(null);
   const [busy, setBusy] = useState<ReportVariant | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
@@ -74,7 +90,7 @@ export function ClientPage() {
 
   if (!client || !fair || !orders) {
     // Build 19: never show "not found" right after a save, and give every source up to 2 s.
-    if (!bootTimedOut) return <p>{t.loading}</p>;
+    if (!bootTimedOut || (!cloudHit.done && needCloud)) return <p>{t.loading}</p>;
     return (
       <EmptyState
         title={t.clientMissing}
@@ -120,6 +136,7 @@ export function ClientPage() {
     removePendingClient(clientId);
     markClientDeleted(clientId);
     removeFromFallbackSnapshot(clientId);
+    void import("../lib/cloud").then((m) => m.queueCloudDelete(clientId)).catch(() => undefined);
     navigate(`/fair/${fairId}`);
   }
 
@@ -149,6 +166,7 @@ export function ClientPage() {
           <span aria-hidden>✓</span> {t.clientSavedToast}
         </div>
       )}
+      <CloudBadge clientId={String(client.id)} />
       <div className="rounded-3xl bg-white p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
