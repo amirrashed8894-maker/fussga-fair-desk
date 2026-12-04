@@ -1,6 +1,6 @@
 import type { StoredBinary } from "./binary";
 
-export type Lang = "en" | "ar";
+export type Lang = "en" | "ar" | "tr";
 
 export type Named = { id: string; en: string; ar: string; tr: string };
 
@@ -45,6 +45,16 @@ export type Fair = {
   createdAt: number;
 };
 
+export type RiskColor = "" | "green" | "yellow" | "red";
+
+/** Manual result of a deep company check (entered later by the team). */
+export type DeepCheck = {
+  color: RiskColor;
+  notes: string;
+  sources: string;
+  date: string;
+};
+
 export type ClientType = "" | "importer" | "wholesaler" | "retail" | "distributor";
 export type Interest = "" | "high" | "medium" | "low";
 export type QtyUnit = "" | "containers" | "pallets" | "cartons" | "tons";
@@ -65,6 +75,11 @@ export type Client = {
   website: string;
   address: string;
   social: string;
+  /** Raw barcode / QR payload scanned for this client (badge, card QR, vCard). */
+  barcode?: string;
+  /** Profile that created this client (Levent EN/TR or Rana AR/EN). Older clients have none. */
+  createdBy?: "levent" | "rana" | "amir";
+  deepCheck?: DeepCheck;
   clientType: ClientType;
   interest: Interest;
   notes: string;
@@ -118,7 +133,12 @@ export type OrderLine = {
   snapshot: OrderSnapshot;
 };
 
-export type ReportVariant = "levent" | "rana";
+export type ReportVariant = "levent" | "rana" | "amir";
+
+/** Rana and Amir copies are Arabic + English (RTL); Levent copy is English + Turkish (LTR). */
+export function isArabicCopy(variant: ReportVariant) {
+  return variant === "rana" || variant === "amir";
+}
 
 export type ReportRecord = {
   id: string;

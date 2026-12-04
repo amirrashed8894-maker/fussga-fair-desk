@@ -16,6 +16,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@zxing/browser": "^0.2.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "html-to-image": "^1.11.13",

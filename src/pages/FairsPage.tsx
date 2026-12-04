@@ -9,6 +9,8 @@ import { useI18n } from "../lib/i18n";
 import type { Fair } from "../lib/types";
 import { formatFairRange } from "../lib/report";
 import { Button, Field, TextInput } from "../components/ui";
+import { PROFILE_ORDER, profileInfo, teamPhoto, useProfile } from "../lib/profile";
+import { FlagPair } from "../components/Flags";
 
 type InstallEvent = Event & { prompt: () => Promise<void> };
 
@@ -32,6 +34,7 @@ const emptyFair = (): Omit<Fair, "id" | "createdAt"> => ({
 
 export function FairsPage() {
   const { t, lang } = useI18n();
+  const { profile: activeProfile } = useProfile();
   const liveFairs = useLiveQuery(() => db.fairs.toArray(), []);
   const [directFairs, setDirectFairs] = useState<Fair[]>([]);
   useEffect(() => {
@@ -73,10 +76,40 @@ export function FairsPage() {
   return (
     <div className="space-y-5">
       <section className="rounded-3xl bg-gradient-to-br from-crimson-800 to-crimson-950 px-5 py-6 text-gold-100">
-        <p className="text-xs font-semibold tracking-[0.22em] text-gold-300">FUSSGA AGROFOODS</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold tracking-[0.22em] text-gold-300">FUSSGA AGROFOODS</p>
+          <FlagPair size="h-6" />
+        </div>
         <h1 className="mt-2 font-serif text-4xl">{t.fairFolders}</h1>
         <p className="mt-2 max-w-lg text-sm leading-6 text-gold-100/85">{t.fairFoldersHint}</p>
         <p className="mt-3 text-xs leading-5 text-gold-200/80">{t.worksOffline}</p>
+      </section>
+
+      <section aria-label={t.profilesTitle} className="space-y-3">
+        <h2 className="font-serif text-2xl text-crimson-800">{t.profilesTitle}</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {PROFILE_ORDER.map((id) => {
+            const info = profileInfo[id];
+            return (
+              <Link
+                key={id}
+                to={`/${id}`}
+                className={`group relative flex flex-col items-center overflow-hidden rounded-3xl border bg-white p-3 text-center shadow-md shadow-crimson-950/5 transition hover:-translate-y-0.5 hover:shadow-lg ${activeProfile === id ? "border-gold-400 ring-2 ring-gold-300/60" : "border-crimson-900/10"}`}
+              >
+                <div className="flex justify-center -space-x-3 rtl:space-x-reverse">
+                  {info.photos.map((photo) => (
+                    <img key={photo} src={teamPhoto(photo)} alt="" className="h-12 w-12 sm:h-16 sm:w-16 rounded-full border-[3px] border-gold-300 object-cover shadow" />
+                  ))}
+                </div>
+                <p className="mt-2 font-display text-base font-semibold leading-tight text-crimson-800 sm:text-xl">{lang === "ar" ? info.nameAr : info.nameEn}</p>
+                <p className="text-xs text-crimson-900/70 sm:text-sm">{id === "levent" ? `${t.withAmir} · ` : ""}{info.langs}</p>
+                <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-crimson-800 px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-gold-100">
+                  {id === "levent" ? t.openLevent : id === "rana" ? t.openRana : t.openAmir} <span aria-hidden="true">›</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </section>
 
       <div className="flex flex-wrap gap-2">

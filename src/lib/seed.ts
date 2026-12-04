@@ -151,51 +151,56 @@ export async function ensureOfficialCatalog() {
   const claimed = new Set<string>();
 
   for (const spec of officialCatalog) {
-    let found = products.find((product) => product.catalogKey === spec.key);
-    if (!found) {
-      const aliases = [spec.en, ...(legacyAliases[spec.key] ?? [])].map(norm);
-      found = products.find((product) => !claimed.has(product.id) && !product.catalogKey
-        && product.category === spec.category && aliases.includes(norm(product.en)));
+    // Each product is upserted independently: one bad row can never block the others.
+    try {
+      let found = products.find((product) => product.catalogKey === spec.key);
+      if (!found) {
+        const aliases = [spec.en, ...(legacyAliases[spec.key] ?? [])].map(norm);
+        found = products.find((product) => !claimed.has(product.id) && !product.catalogKey
+          && product.category === spec.category && aliases.includes(norm(product.en)));
+      }
+      if (!found) {
+        const created: Product = {
+          id: spec.key,
+          catalogKey: spec.key,
+          category: spec.category,
+          en: spec.en,
+          ar: spec.ar,
+          tr: spec.tr,
+          varieties: toNamed(spec.varieties),
+          packings: toNamed(spec.packings),
+          grades: toNamed(spec.grades),
+          sizes: toNamed(spec.sizes),
+          sizeMode: spec.sizeMode ?? "list",
+        };
+        await db.products.put(created);
+        products.push(created);
+        claimed.add(created.id);
+        continue;
+      }
+      claimed.add(found.id);
+      const adopted = found.catalogKey !== spec.key;
+      const next: Product = { ...found, catalogKey: spec.key, sizeMode: spec.sizeMode ?? found.sizeMode ?? "list" };
+      if (adopted && migrating) {
+        // One-time upgrade of a legacy placeholder row to the official product definition.
+        next.en = spec.en;
+        next.ar = spec.ar;
+        next.tr = spec.tr;
+        next.packings = toNamed(spec.packings);
+        next.grades = toNamed(spec.grades);
+        next.sizes = toNamed(spec.sizes);
+        next.varieties = toNamed(spec.varieties);
+        next.retired = false;
+      } else {
+        next.packings = mergeNamed(found.packings, spec.packings);
+        next.grades = mergeNamed(found.grades, spec.grades);
+        next.sizes = mergeNamed(found.sizes, spec.sizes);
+        next.varieties = mergeNamed(found.varieties, spec.varieties);
+      }
+      if (JSON.stringify(next) !== JSON.stringify(found)) await db.products.put(next);
+      } catch (error) {
+      console.warn(`[seed] catalog ${spec.key} failed`, error);
     }
-    if (!found) {
-      const created: Product = {
-        id: spec.key,
-        catalogKey: spec.key,
-        category: spec.category,
-        en: spec.en,
-        ar: spec.ar,
-        tr: spec.tr,
-        varieties: toNamed(spec.varieties),
-        packings: toNamed(spec.packings),
-        grades: toNamed(spec.grades),
-        sizes: toNamed(spec.sizes),
-        sizeMode: spec.sizeMode ?? "list",
-      };
-      await db.products.put(created);
-      products.push(created);
-      claimed.add(created.id);
-      continue;
-    }
-    claimed.add(found.id);
-    const adopted = found.catalogKey !== spec.key;
-    const next: Product = { ...found, catalogKey: spec.key, sizeMode: spec.sizeMode ?? found.sizeMode ?? "list" };
-    if (adopted && migrating) {
-      // One-time upgrade of a legacy placeholder row to the official product definition.
-      next.en = spec.en;
-      next.ar = spec.ar;
-      next.tr = spec.tr;
-      next.packings = toNamed(spec.packings);
-      next.grades = toNamed(spec.grades);
-      next.sizes = toNamed(spec.sizes);
-      next.varieties = toNamed(spec.varieties);
-      next.retired = false;
-    } else {
-      next.packings = mergeNamed(found.packings, spec.packings);
-      next.grades = mergeNamed(found.grades, spec.grades);
-      next.sizes = mergeNamed(found.sizes, spec.sizes);
-      next.varieties = mergeNamed(found.varieties, spec.varieties);
-    }
-    if (JSON.stringify(next) !== JSON.stringify(found)) await db.products.put(next);
   }
 
   if (migrating) {

@@ -1,9 +1,9 @@
-import type { OrderLine, ReportVariant } from "./types";
+import { isArabicCopy, type OrderLine, type ReportVariant } from "./types";
 
 type Tri = { en: string; ar: string; tr: string };
 
 function pick(variant: ReportVariant, item: Tri) {
-  return variant === "rana"
+  return isArabicCopy(variant)
     ? [item.ar || item.en, item.en].filter((v, i, arr) => v && arr.indexOf(v) === i).join(" · ")
     : [item.en, item.tr && item.tr !== item.en ? item.tr : ""].filter(Boolean).join(" · ");
 }
@@ -12,10 +12,10 @@ function pick(variant: ReportVariant, item: Tri) {
 export function mmRangeText(min: string | undefined, max: string | undefined, variant: ReportVariant) {
   const lo = (min ?? "").trim();
   const hi = (max ?? "").trim();
-  const unit = variant === "rana" ? "مم" : "mm";
+  const unit = isArabicCopy(variant) ? "مم" : "mm";
   if (lo && hi) return `${lo}–${hi} ${unit}`;
-  if (lo) return `${variant === "rana" ? "من" : "min"} ${lo} ${unit}`;
-  if (hi) return `${variant === "rana" ? "حتى" : "max"} ${hi} ${unit}`;
+  if (lo) return `${isArabicCopy(variant) ? "من" : "min"} ${lo} ${unit}`;
+  if (hi) return `${isArabicCopy(variant) ? "حتى" : "max"} ${hi} ${unit}`;
   return "";
 }
 

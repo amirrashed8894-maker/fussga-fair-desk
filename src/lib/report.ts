@@ -1,4 +1,6 @@
-import type { Client, CompanyProfile, Fair, OrderLine, ReportVariant, TeamMember } from "./types";
+import { isArabicCopy, type Client, type CompanyProfile, type Fair, type OrderLine, type ReportVariant, type TeamMember } from "./types";
+
+export { isArabicCopy };
 
 export type ReportPerson = {
   id: string;
@@ -48,6 +50,12 @@ export type Copy = {
   website: string;
   address: string;
   social: string;
+  barcode: string;
+  deepCheck: string;
+  riskGreen: string;
+  riskYellow: string;
+  riskRed: string;
+  riskNone: string;
   type: string;
   interest: string;
   product: string;
@@ -110,6 +118,12 @@ export function reportCopy(variant: ReportVariant): Copy {
       website: "Website · Web",
       address: "Address · Adres",
       social: "Social · Sosyal",
+      barcode: "Barcode / QR",
+      deepCheck: "Deep check · Derin kontrol",
+      riskGreen: "Green · low risk",
+      riskYellow: "Yellow · unverified",
+      riskRed: "Red · high risk",
+      riskNone: "Not checked",
       type: "Type · Tip",
       interest: "Interest · İlgi",
       product: "Product · Ürün",
@@ -125,6 +139,53 @@ export function reportCopy(variant: ReportVariant): Copy {
       page: "Page",
       continued: "Order request continued · Sipariş talebi devam",
     };
+  }
+  if (variant === "amir") {
+    return {
+    kicker: "ملف العميل",
+    kicker2: "Client brief",
+    prepared: "نسخة الأستاذ أمير راشد",
+    prepared2: "Copy for Mr. Amir Rashed",
+    team: "الفريق · Team",
+    client: "العميل · Client",
+    card: "كارت العمل · Business card",
+    orders: "طلب التوريد · Order request",
+    noOrders: "لم يُسجَّل طلب منتجات أثناء المقابلة.",
+    notes: "ملاحظات · Notes",
+    followUp: "المتابعة · Follow-up",
+    name: "الاسم · Name",
+    title: "المسمى · Title",
+    company: "الشركة · Company",
+    country: "الدولة · Country",
+    city: "المدينة · City",
+    phone: "الهاتف · Phone",
+    mobile: "الموبايل · Mobile",
+    whatsapp: "واتساب · WhatsApp",
+    email: "البريد · Email",
+    website: "الموقع · Website",
+    address: "العنوان · Address",
+    social: "التواصل · Social",
+    barcode: "الباركود · Barcode / QR",
+    deepCheck: "نتيجة البحث العميق · Deep check",
+    riskGreen: "أخضر · خطورة منخفضة",
+    riskYellow: "أصفر · غير مؤكد",
+    riskRed: "أحمر · خطورة عالية",
+    riskNone: "لم يتم الفحص",
+    type: "النوع · Type",
+    interest: "الاهتمام · Interest",
+    product: "المنتج · Product",
+    packing: "التعبئة · Packing",
+    grade: "الجودة · Grade",
+    sizes: "المقاس · Sizes",
+    qty: "الكمية · Qty",
+    price: "السعر · Price",
+    ship: "الشحن · Shipment",
+    hall: "صالة",
+    stand: "جناح",
+    confidential: "فوسجا أجروفودز · نسخة الجناح",
+    page: "صفحة",
+    continued: "تابع طلب التوريد · Order request continued",
+  };
   }
   return {
     kicker: "ملف العميل",
@@ -150,6 +211,12 @@ export function reportCopy(variant: ReportVariant): Copy {
     website: "الموقع · Website",
     address: "العنوان · Address",
     social: "التواصل · Social",
+    barcode: "الباركود · Barcode / QR",
+    deepCheck: "نتيجة البحث العميق · Deep check",
+    riskGreen: "أخضر · خطورة منخفضة",
+    riskYellow: "أصفر · غير مؤكد",
+    riskRed: "أحمر · خطورة عالية",
+    riskNone: "لم يتم الفحص",
     type: "النوع · Type",
     interest: "الاهتمام · Interest",
     product: "المنتج · Product",
@@ -168,8 +235,8 @@ export function reportCopy(variant: ReportVariant): Copy {
 }
 
 export function pair(variant: ReportVariant, en: string, ar: string, tr: string) {
-  const primary = variant === "rana" ? ar || en : en;
-  const secondary = variant === "rana" ? (en && en !== primary ? en : "") : tr && tr !== en ? tr : "";
+  const primary = isArabicCopy(variant) ? ar || en : en;
+  const secondary = isArabicCopy(variant) ? (en && en !== primary ? en : "") : tr && tr !== en ? tr : "";
   return { primary, secondary };
 }
 
@@ -192,7 +259,7 @@ export function personTitle(variant: ReportVariant, person: ReportPerson) {
 export function formatFairRange(fair: Fair, variant: ReportVariant) {
   const start = new Date(`${fair.startDate}T00:00:00`);
   const end = new Date(`${fair.endDate}T00:00:00`);
-  const locale = variant === "rana" ? "ar-EG-u-nu-latn" : "en-GB";
+  const locale = isArabicCopy(variant) ? "ar-EG-u-nu-latn" : "en-GB";
   if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
     const month = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(start);
     return `${start.getDate()}–${end.getDate()} ${month}`;

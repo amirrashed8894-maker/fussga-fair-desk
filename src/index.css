@@ -59,6 +59,21 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: Tajawal;
+  src: url("/fonts/Tajawal-Medium.ttf") format("truetype");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Tajawal;
+  src: url("/fonts/Tajawal-Bold.ttf") format("truetype");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 html,
 body,
 #root {
@@ -109,3 +124,46 @@ textarea {
     margin: 0;
   }
 }
+
+/* Flags: subtle waving + shimmer (UI only; disabled for reduced motion and in PDFs) */
+@keyframes flag-wave {
+  0%, 100% { transform: perspective(120px) rotateY(0deg) skewY(0deg); }
+  25% { transform: perspective(120px) rotateY(-7deg) skewY(1.2deg); }
+  50% { transform: perspective(120px) rotateY(0deg) skewY(0deg); }
+  75% { transform: perspective(120px) rotateY(7deg) skewY(-1.2deg); }
+}
+@keyframes flag-shimmer {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(1200px); }
+}
+.flag-wave {
+  transform-origin: left center;
+  animation: flag-wave 3.6s ease-in-out infinite;
+}
+.flag-shimmer {
+  animation: flag-shimmer 4.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flag-wave, .flag-shimmer { animation: none !important; }
+}
+[data-pdf] .flag-wave, [data-pdf] .flag-shimmer { animation: none !important; }
+.flag-box {
+  position: relative;
+  display: inline-block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  line-height: 0;
+}
+.flag-box > img { display: block; height: 100%; width: 100%; object-fit: cover; }
+.flag-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.38) 50%, transparent 65%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+@keyframes flag-shimmer-slide {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}
+.flag-shimmer { animation: flag-shimmer-slide 4.5s ease-in-out infinite; }

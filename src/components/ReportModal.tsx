@@ -28,7 +28,7 @@ export function ReportModal({ model, onClose }: { model: ReportModel | null; onC
 
   const fileName = useMemo(() => {
     if (!model) return "FUSSGA.pdf";
-    const who = model.variant === "levent" ? "Levent_EN-TR" : "Rana_AR-EN";
+    const who = model.variant === "levent" ? "Levent_EN-TR" : model.variant === "amir" ? "Amir_AR-EN" : "Rana_AR-EN";
     const fair = slugFile(model.fair.nameEn);
     const client = slugFile(model.client.company || model.client.fullName);
     return `FUSSGA_${fair}_${client}_${who}.pdf`;

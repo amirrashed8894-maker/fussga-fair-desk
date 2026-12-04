@@ -8,13 +8,21 @@ import { FairPage } from "./pages/FairPage";
 import { FairsPage } from "./pages/FairsPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { ClientsPage } from "./pages/ClientsPage";
+import { ProfileProvider } from "./lib/profile";
 
 export default function App() {
   return (
     <LanguageProvider>
+      <ProfileProvider>
       <Layout>
         <Routes>
           <Route path="/" element={<FairsPage />} />
+          <Route path="/clients" element={<ClientsPage />} />
+          <Route path="/levent" element={<ProfilePage profile="levent" />} />
+          <Route path="/rana" element={<ProfilePage profile="rana" />} />
+          <Route path="/amir" element={<ProfilePage profile="amir" />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/fair/:fairId" element={<FairPage />} />
           <Route path="/fair/:fairId/catalog" element={<CatalogPage />} />
@@ -24,6 +32,7 @@ export default function App() {
           <Route path="/fair/:fairId/client/:clientId/edit" element={<ClientFormPage />} />
         </Routes>
       </Layout>
+      </ProfileProvider>
     </LanguageProvider>
   );
 }

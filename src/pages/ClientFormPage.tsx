@@ -1,6 +1,12 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { BarcodeScanner } from "../components/BarcodeScanner";
+import { parseBarcodePayload } from "../lib/parseBarcode";
+import { readProfile, type ProfileId } from "../lib/profile";
+import { DeepCheckButton } from "../components/DeepCheckButton";
+import { resolveFair } from "../lib/fairs";
+import type { RiskColor } from "../lib/types";
 import { OrderEditor, withSnapshots } from "../components/OrderEditor";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
@@ -9,7 +15,8 @@ import { compressImage } from "../lib/images";
 import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
 import { recognizeCard } from "../lib/ocr";
 import { parseCardText, type ParsedCard } from "../lib/parseCard";
-import type { Client, ClientType, Interest, OrderLine } from "../lib/types";
+import type { Client, ClientType, Interest, OrderLine, Product } from "../lib/types";
+import { mergeProducts } from "../lib/products";
 
 type Draft = Omit<Client, "id" | "fairId" | "createdAt" | "updatedAt" | "cardFront" | "cardBack">;
 
@@ -26,6 +33,7 @@ const emptyDraft = (): Draft => ({
   website: "",
   address: "",
   social: "",
+  barcode: "",
   clientType: "",
   interest: "",
   notes: "",
@@ -50,11 +58,27 @@ function toDraft(client: Client): Draft {
 
 export function ClientFormPage() {
   const { fairId = "", clientId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const byParam = searchParams.get("by");
+  const creator: ProfileId | undefined = byParam === "levent" || byParam === "rana" || byParam === "amir" ? byParam : readProfile() ?? undefined;
+  const [barcodeNote, setBarcodeNote] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const { lang } = useI18n();
+
+
+  function onBarcode(raw: string) {
+    setScannerOpen(false);
+    const fields = parseBarcodePayload(raw);
+    const hasFields = Object.values(fields).some((value) => (value ?? "").trim());
+    setDraft((current) => ({ ...overlayDraft(current, fields as ParsedCard, "empty"), barcode: raw }));
+    setBarcodeNote(hasFields ? t.barcodeApplied : t.barcodeStored);
+  }
   const { t } = useI18n();
   const existing = useLiveQuery(() => (clientId ? db.clients.get(clientId) : undefined), [clientId]);
   const existingOrders = useLiveQuery(() => (clientId ? db.orders.where("clientId").equals(clientId).toArray() : []), [clientId]);
-  const products = useLiveQuery(() => db.products.toArray(), []);
+  const storedProducts = useLiveQuery(() => db.products.toArray().catch(() => [] as Product[]), []);
+  const products = useMemo(() => mergeProducts(storedProducts), [storedProducts]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [front, setFront] = useState<StoredBinary>(null);
   const [back, setBack] = useState<StoredBinary>(null);
@@ -125,6 +149,18 @@ export function ClientFormPage() {
     setDraft((current) => overlayDraft(current, parsed, mode));
   }
 
+  const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
+  const formFair = resolveFair(storedFair, fairId);
+  const enteredById = existing?.createdBy ?? creator;
+  const deepSummary = {
+    ...draft,
+    fair: formFair ? (lang === "ar" ? formFair.nameAr || formFair.nameEn : formFair.nameEn) : "",
+    enteredBy: enteredById ? enteredById[0].toUpperCase() + enteredById.slice(1) : "",
+    clientId,
+  };
+  const deep = draft.deepCheck ?? { color: "" as RiskColor, notes: "", sources: "", date: "" };
+  const setDeep = (patch: Partial<typeof deep>) => setDraft((current) => ({ ...current, deepCheck: { ...(current.deepCheck ?? { color: "", notes: "", sources: "", date: "" }), ...patch } }));
+
   async function save() {
     if (!draft.fullName.trim() && !draft.company.trim()) {
       setError(t.needName);
@@ -143,6 +179,7 @@ export function ClientFormPage() {
       fairId,
       cardFront: frontStored,
       cardBack: backStored,
+      createdBy: existing?.createdBy ?? (clientId ? undefined : creator),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -199,6 +236,43 @@ export function ClientFormPage() {
         )}
       </section>
 
+      <section className="space-y-3 rounded-3xl bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-2xl text-crimson-800">{t.barcode}</h2>
+          <Button type="button" variant="gold" onClick={() => setScannerOpen(true)}>{t.scanBarcode}</Button>
+        </div>
+        <TextArea
+          value={draft.barcode ?? ""}
+          onChange={(event) => setDraft({ ...draft, barcode: event.target.value })}
+          placeholder={t.barcode}
+          aria-label={t.barcode}
+          dir="ltr"
+          rows={2}
+          className="font-mono text-xs"
+        />
+        {barcodeNote && <p className="text-sm font-semibold text-crimson-800">{barcodeNote}</p>}
+      </section>
+
+      <section className="space-y-3 rounded-3xl bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-2xl text-crimson-800">{t.deepCheckResult}</h2>
+          <DeepCheckButton summary={deepSummary} card={front} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t.deepCheckColor}>
+            <SelectInput value={deep.color} onChange={(event) => setDeep({ color: event.target.value as RiskColor })}>
+              <option value="">{t.riskNone}</option>
+              <option value="green">{t.riskGreen}</option>
+              <option value="yellow">{t.riskYellow}</option>
+              <option value="red">{t.riskRed}</option>
+            </SelectInput>
+          </Field>
+          <Field label={t.deepCheckDate}><TextInput type="date" value={deep.date} onChange={(event) => setDeep({ date: event.target.value })} /></Field>
+          <Field label={t.deepCheckSources}><TextInput value={deep.sources} onChange={(event) => setDeep({ sources: event.target.value })} /></Field>
+          <Field label={t.deepCheckNotes}><TextInput value={deep.notes} onChange={(event) => setDeep({ notes: event.target.value })} /></Field>
+        </div>
+      </section>
+
       <section className="grid gap-3 rounded-3xl bg-white p-4 sm:grid-cols-2">
         <Field label={t.fullName}><TextInput value={draft.fullName} onChange={(event) => setDraft({ ...draft, fullName: event.target.value })} /></Field>
         <Field label={t.jobTitle}><TextInput value={draft.jobTitle} onChange={(event) => setDraft({ ...draft, jobTitle: event.target.value })} /></Field>
@@ -235,7 +309,7 @@ export function ClientFormPage() {
 
       <OrderEditor products={products ?? []} lines={lines} onChange={setLines} fairId={fairId} clientId={clientId ?? "draft"} />
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gold-400/40 bg-cream/95 px-4 py-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-20 lg:bottom-0 lg:right-72 border-t border-gold-400/40 bg-cream/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-3xl gap-2">
           <Button type="submit" className="flex-1">{t.saveClient}</Button>
           <Button type="button" variant="ghost" onClick={() => navigate(-1)}>{t.cancel}</Button>
@@ -257,6 +331,18 @@ export function ClientFormPage() {
               void runOcr(blob);
             } else setBack(blob);
           }}
+        />
+      )}
+      {scannerOpen && (
+        <BarcodeScanner
+          title={t.scanBarcode}
+          closeLabel={t.close}
+          photoLabel={t.barcodePhoto}
+          failed={t.cameraFailed}
+          notFound={t.barcodeNotFound}
+          scanning={t.barcodeScanning}
+          onClose={() => setScannerOpen(false)}
+          onResult={onBarcode}
         />
       )}
     </form>

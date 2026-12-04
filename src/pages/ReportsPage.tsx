@@ -24,7 +24,7 @@ export function ReportsPage() {
             <article key={report.id} className="rounded-2xl bg-white p-4">
               <p className="font-semibold">{report.company || report.clientName}</p>
               <p className="text-sm text-crimson-900/70">{report.clientName}</p>
-              <p className="mt-1 text-xs font-semibold text-crimson-800">{report.variant === "levent" ? t.variantLevent : t.variantRana}</p>
+              <p className="mt-1 text-xs font-semibold text-crimson-800">{report.variant === "levent" ? t.variantLevent : report.variant === "amir" ? t.variantAmir : t.variantRana}</p>
               <p className="text-xs text-crimson-900/50">{new Date(report.createdAt).toLocaleString()}</p>
               <div className="mt-3 flex gap-2">
                 <Button type="button" onClick={() => { const blob = toBlob(report.pdf); if (blob) downloadBlob(blob, report.fileName); }}>{t.download}</Button>

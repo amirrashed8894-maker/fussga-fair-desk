@@ -11,11 +11,13 @@ import { previewUrl, revokePreviewUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import type { ReportModel } from "../lib/report";
 import type { ReportVariant } from "../lib/types";
+import { RiskBadge } from "../components/RiskBadge";
+import { DeepCheckButton } from "../components/DeepCheckButton";
 
 export function ClientPage() {
   const { fairId = "", clientId = "" } = useParams();
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
   const fair = resolveFair(storedFair, fairId);
   const client = useLiveQuery(() => db.clients.get(clientId), [clientId]);
@@ -38,6 +40,13 @@ export function ClientPage() {
     if (client === undefined || (fair === undefined && storedFair === undefined) || orders === undefined) return <p>{t.loading}</p>;
     return <EmptyState title={t.clientMissing} body={t.savedLocal} />;
   }
+
+  const deepSummary = {
+    ...client,
+    fair: lang === "ar" ? fair.nameAr || fair.nameEn : fair.nameEn,
+    enteredBy: client.createdBy ? client.createdBy[0].toUpperCase() + client.createdBy.slice(1) : "",
+    clientId: client.id,
+  };
 
   async function openReport(variant: ReportVariant) {
     setBusy(variant);
@@ -70,6 +79,7 @@ export function ClientPage() {
     [t.website, client.website],
     [t.address, client.address],
     [t.social, client.social],
+    [t.barcode, client.barcode ?? ""],
     [t.followUp, client.followUpDate],
   ].filter(([, value]) => value);
 
@@ -94,6 +104,17 @@ export function ClientPage() {
           ))}
         </dl>
         {client.notes && <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-cream p-3 text-sm">{client.notes}</p>}
+        {(client.deepCheck?.color || client.deepCheck?.notes || client.deepCheck?.sources) && (
+          <div className="mt-3 space-y-1 rounded-2xl border border-crimson-900/10 p-3 text-sm">
+            <div className="flex items-center gap-2"><span className="text-xs font-semibold text-crimson-900/60">{t.deepCheckResult}</span><RiskBadge color={client.deepCheck?.color} /></div>
+            {client.deepCheck?.notes && <p className="whitespace-pre-wrap">{client.deepCheck.notes}</p>}
+            {client.deepCheck?.sources && <p className="text-xs text-crimson-900/60" dir="ltr">{client.deepCheck.sources}</p>}
+            {client.deepCheck?.date && <p className="text-xs text-crimson-900/60" dir="ltr">{client.deepCheck.date}</p>}
+          </div>
+        )}
+        <div className="mt-3">
+          <DeepCheckButton summary={deepSummary} card={client.cardFront} />
+        </div>
         <div className="mt-4 flex gap-2">
           <Link to={`/fair/${fairId}/client/${clientId}/edit`}><Button variant="ghost">{t.edit}</Button></Link>
           <Button variant="danger" onClick={() => void remove()}>{t.delete}</Button>
@@ -126,6 +147,9 @@ export function ClientPage() {
           {busy === "rana" ? t.preparing : `${t.copyRana} · ${t.arEn}`}
         </Button>
         <p className="-mt-1 text-xs text-crimson-900/50">{t.ranaFor}</p>
+        <Button variant="ghost" className="w-full" disabled={!!busy} onClick={() => void openReport("amir")}>
+          {busy === "amir" ? t.preparing : `${t.copyAmir} · ${t.arEn}`}
+        </Button>
       </section>
       <ReportModal model={model} onClose={() => setModel(null)} />
     </div>

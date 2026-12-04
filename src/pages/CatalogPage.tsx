@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { mergeProducts } from "../lib/products";
 import { useParams } from "react-router-dom";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { catalogToCsv, rowsToProducts, tableFromSheet, templateCsv } from "../lib/catalogImport";
@@ -11,14 +12,14 @@ import type { Category, Named, Product } from "../lib/types";
 export function CatalogPage() {
   const { fairId = "" } = useParams();
   const { t } = useI18n();
-  const products = useLiveQuery(() => db.products.toArray(), []);
+  const storedProducts = useLiveQuery(() => db.products.toArray().catch(() => [] as Product[]), []);
+  const products = useMemo(() => mergeProducts(storedProducts), [storedProducts]);
   const [paste, setPaste] = useState("");
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [note, setNote] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [draft, setDraft] = useState({ category: "fresh" as Category, en: "", ar: "", tr: "" });
 
-  if (!products) return <p>{t.loading}</p>;
 
   async function importRows(rows: Record<string, string>[]) {
     const result = rowsToProducts(rows, mode, products ?? []);

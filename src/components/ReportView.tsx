@@ -9,7 +9,7 @@ import {
   reportCopy,
   type ReportModel,
 } from "../lib/report";
-import type { OrderLine } from "../lib/types";
+import { isArabicCopy, type OrderLine } from "../lib/types";
 import { orderSizesText } from "../lib/sizeText";
 
 const ink = "#3C1520";
@@ -29,6 +29,25 @@ function LogoLockup() {
       alt="FUSSGA Agrofoods"
       style={{ height: "22mm", width: "auto", display: "block" }}
     />
+  );
+}
+
+/** Crisp static vector flags with a slight wave-styled outline for the PDF header. */
+function StaticFlags({ slim }: { slim: boolean }) {
+  const h = slim ? "5.5mm" : "7.5mm";
+  const style = {
+    height: h,
+    width: "auto",
+    display: "block",
+    borderRadius: "0.8mm",
+    border: "0.25mm solid rgba(232,201,122,0.85)",
+    clipPath: "polygon(0% 6%, 25% 0%, 50% 6%, 75% 0%, 100% 6%, 100% 94%, 75% 100%, 50% 94%, 25% 100%, 0% 94%)",
+  } as const;
+  return (
+    <div dir="ltr" style={{ display: "flex", gap: "1.6mm", alignItems: "center" }}>
+      <img src={`${import.meta.env.BASE_URL}brand/flag-eg.svg`} alt="Egypt" style={style} />
+      <img src={`${import.meta.env.BASE_URL}brand/flag-tr.svg`} alt="Türkiye" style={style} />
+    </div>
   );
 }
 
@@ -55,7 +74,7 @@ function Sheet({ children, dir }: { children: ReactNode; dir: "ltr" | "rtl" }) {
 }
 
 function rosterFor(model: ReportModel) {
-  return (model.variant === "rana" ? ["rana"] : ["levent", "amir"])
+  return (model.variant === "rana" ? ["rana"] : model.variant === "amir" ? ["amir"] : ["levent", "amir"])
     .map((id) => model.team.find((person) => person.id === id))
     .filter((person) => person != null);
 }
@@ -124,13 +143,13 @@ function SignatureBand({ model }: { model: ReportModel }) {
 
 function Footer({ model, page, pages }: { model: ReportModel; page: number; pages: number }) {
   const copy = reportCopy(model.variant);
-  const city = model.variant === "rana" ? model.fair.cityAr || model.fair.cityEn : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
+  const city = isArabicCopy(model.variant) ? model.fair.cityAr || model.fair.cityEn : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
   return (
     <div style={{ marginTop: "auto" }}>
       <SignatureBand model={model} />
       <footer style={{ background: deep, color: "#F6E3B0", padding: "3.5mm 10mm", display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "8.5px", lineHeight: 1.45 }}>
         <div>
-          <div style={{ fontWeight: 700 }}>{model.variant === "rana" ? model.company.nameAr : model.company.nameEn}</div>
+          <div style={{ fontWeight: 700 }}>{isArabicCopy(model.variant) ? model.company.nameAr : model.company.nameEn}</div>
           <div dir="ltr">{model.company.email} · {model.company.website.replace(/^https?:\/\//, "")}</div>
           <div dir="ltr">EG {model.company.phoneEg} · TR {model.company.phoneTr}</div>
         </div>
@@ -146,16 +165,19 @@ function Footer({ model, page, pages }: { model: ReportModel; page: number; page
 
 function Header({ model, slim = false }: { model: ReportModel; slim?: boolean }) {
   const copy = reportCopy(model.variant);
-  const fairName = model.variant === "rana"
+  const fairName = isArabicCopy(model.variant)
     ? model.fair.clientsTitleAr || model.fair.nameAr
     : model.fair.nameEn;
-  const fairSub = model.variant === "rana" ? model.fair.nameEn : model.fair.nameAr;
-  const venue = model.variant === "rana" ? model.fair.venueAr : model.variant === "levent" ? model.fair.venueTr || model.fair.venueEn : model.fair.venueEn;
-  const city = model.variant === "rana" ? model.fair.cityAr : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
+  const fairSub = isArabicCopy(model.variant) ? model.fair.nameEn : model.fair.nameAr;
+  const venue = isArabicCopy(model.variant) ? model.fair.venueAr : model.variant === "levent" ? model.fair.venueTr || model.fair.venueEn : model.fair.venueEn;
+  const city = isArabicCopy(model.variant) ? model.fair.cityAr : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
   return (
     <header style={{ background: "linear-gradient(165deg, #A51E38 0%, #7A1730 48%, #4C0E1C 100%)", color: "white", padding: slim ? "5mm 10mm" : "8mm 10mm 6mm" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "flex-start" }}>
-        <LogoLockup />
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2mm" }}>
+          <LogoLockup />
+          <StaticFlags slim={slim} />
+        </div>
         <div style={{ textAlign: model.dir === "rtl" ? "left" : "right", maxWidth: "92mm" }}>
           <div style={{ fontFamily: serif, fontSize: slim ? "16px" : "20px", lineHeight: 1.15, color: gold }}>{fairName}</div>
           <div style={{ fontSize: "10px", color: "#F6E3B0", marginTop: "2px" }}>{fairSub}</div>
@@ -334,6 +356,7 @@ export function ReportView({ model }: { model: ReportModel }) {
               <Field label={copy.interest} value={interestLabel} />
               <Field label={copy.followUp} value={client.followUpDate} />
               <Field label={copy.social} value={client.social} />
+              {client.barcode ? <div style={{ gridColumn: "1 / -1" }}><Field label={copy.barcode} value={client.barcode} /></div> : null}
               <div style={{ gridColumn: "1 / -1" }}><Field label={copy.address} value={client.address} /></div>
             </div>
           </div>
@@ -341,6 +364,23 @@ export function ReportView({ model }: { model: ReportModel }) {
             <div style={{ marginTop: "3mm", background: cream, borderRadius: "2mm", padding: "2.5mm 3mm" }}>
               <div style={{ fontSize: "8px", fontWeight: 700, color: "#8A6070" }}>{copy.notes}</div>
               <div style={{ fontSize: "11px", whiteSpace: "pre-wrap" }}>{client.notes}</div>
+            </div>
+          )}
+          {client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources) && (
+            <div style={{ marginTop: "3mm", borderRadius: "2mm", padding: "2.5mm 3mm", border: `0.3mm solid ${line}`, display: "flex", gap: "3mm", alignItems: "flex-start" }}>
+              <span style={{
+                display: "inline-block", width: "4mm", height: "4mm", borderRadius: "50%", marginTop: "0.6mm", flexShrink: 0,
+                background: client.deepCheck.color === "green" ? "#2E9E5B" : client.deepCheck.color === "yellow" ? "#E0A800" : client.deepCheck.color === "red" ? "#C62828" : "#BDBDBD",
+              }} />
+              <div>
+                <div style={{ fontSize: "8px", fontWeight: 700, color: "#8A6070" }}>{copy.deepCheck}</div>
+                <div style={{ fontSize: "11px", fontWeight: 700 }}>
+                  {client.deepCheck.color === "green" ? copy.riskGreen : client.deepCheck.color === "yellow" ? copy.riskYellow : client.deepCheck.color === "red" ? copy.riskRed : copy.riskNone}
+                  {client.deepCheck.date ? ` · ${client.deepCheck.date}` : ""}
+                </div>
+                {client.deepCheck.notes && <div style={{ fontSize: "10px", whiteSpace: "pre-wrap" }}>{client.deepCheck.notes}</div>}
+                {client.deepCheck.sources && <div dir="ltr" style={{ fontSize: "9px", color: "#6E4A56" }}>{client.deepCheck.sources}</div>}
+              </div>
             </div>
           )}
         </div>

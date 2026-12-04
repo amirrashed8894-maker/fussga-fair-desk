@@ -7,12 +7,16 @@ import { downloadBlob, squareCrop } from "../lib/images";
 import { previewUrl, revokePreviewUrl, toDataUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import { defaultCompany, defaultTeam } from "../lib/seed";
+import { DEEP_CHECK_WHATSAPP_KEY, DEFAULT_DEEP_CHECK_WHATSAPP, normalizeWhatsappNumber } from "../lib/deepCheck";
 import type { CompanyProfile, TeamMember } from "../lib/types";
 
 export function SettingsPage() {
   const { t } = useI18n();
   const storedTeam = useLiveQuery(async () => (await db.settings.get("team"))?.value as TeamMember[] | undefined, []);
   const storedCompany = useLiveQuery(async () => (await db.settings.get("company"))?.value as CompanyProfile | undefined, []);
+  const storedWa = useLiveQuery(async () => (await db.settings.get(DEEP_CHECK_WHATSAPP_KEY))?.value as string | undefined, []);
+  const [waNumber, setWaNumber] = useState(DEFAULT_DEEP_CHECK_WHATSAPP);
+  useEffect(() => { if (storedWa) setWaNumber(storedWa); }, [storedWa]);
   const [team, setTeam] = useState<TeamMember[]>(defaultTeam);
   const [company, setCompany] = useState<CompanyProfile>(defaultCompany);
   const [includePdfs, setIncludePdfs] = useState(false);
@@ -35,7 +39,9 @@ export function SettingsPage() {
     await db.settings.bulkPut([
       { key: "team", value: team },
       { key: "company", value: company },
+      { key: DEEP_CHECK_WHATSAPP_KEY, value: normalizeWhatsappNumber(waNumber) },
     ]);
+    setWaNumber(normalizeWhatsappNumber(waNumber));
     setMessage(t.settingsSaved);
   }
 
@@ -69,6 +75,9 @@ export function SettingsPage() {
       <h1 className="font-serif text-4xl text-crimson-800">{t.settings}</h1>
       <p className="text-sm leading-6 text-crimson-900/70">{t.savedLocal}</p>
       {message && <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm font-semibold text-crimson-900">{message}</p>}
+      <p className="text-xs font-semibold text-crimson-900/60" dir="ltr" data-testid="build-marker">
+        {t.buildVersion}: {document.querySelector('meta[name="fussga-build"]')?.getAttribute("content") ?? "—"}
+      </p>
 
       <section className="space-y-4">
         <h2 className="font-serif text-2xl">{t.team}</h2>
@@ -114,6 +123,13 @@ export function SettingsPage() {
         <Field label={t.phoneTr}><TextInput value={company.phoneTr} onChange={(event) => setCompany({ ...company, phoneTr: event.target.value })} /></Field>
         <Field label={t.addressEn}><TextInput value={company.addressEn} onChange={(event) => setCompany({ ...company, addressEn: event.target.value })} /></Field>
         <Field label={t.addressAr}><TextInput value={company.addressAr} onChange={(event) => setCompany({ ...company, addressAr: event.target.value })} /></Field>
+      </section>
+      <section className="grid gap-3 rounded-3xl bg-white p-4">
+        <h2 className="font-serif text-2xl">{t.requestDeepCheck}</h2>
+        <Field label={t.deepCheckNumber}>
+          <TextInput data-testid="deep-check-number" inputMode="tel" dir="ltr" value={waNumber} onChange={(event) => setWaNumber(event.target.value)} />
+        </Field>
+        <p className="text-xs text-crimson-900/60">{t.deepCheckNumberHint}</p>
       </section>
       <Button onClick={() => void save()}>{t.saveSettings}</Button>
 

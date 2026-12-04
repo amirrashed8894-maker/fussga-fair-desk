@@ -33,6 +33,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/tesseract\//, /^\/tessdata\//, /^\/fonts\//, /^\/team\//, /^\/brand\//],
+        importScripts: ["sw-extra.js"],
       },
     }),
   ],

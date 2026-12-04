@@ -53,6 +53,13 @@ const CITIES = [
   "Casablanca", "Tunis", "Algiers", "Berlin", "Hamburg", "Rotterdam", "Amsterdam", "Paris", "Milan",
   "Rome", "Madrid", "London", "Warsaw", "Moscow", "Mumbai", "Nairobi", "القاهرة", "الإسكندرية",
   "الاسكندرية", "الجيزة", "دمنهور", "إسطنبول", "اسطنبول", "دبي", "أبوظبي", "الرياض", "جدة",
+  "Antalya", "Mersin", "Bursa", "Adana", "Gaziantep", "Konya", "Sharjah", "Ajman", "Medina", "Mecca",
+  "Basra", "Baghdad", "Erbil", "Tripoli", "Benghazi", "Khartoum", "Rabat", "Marrakech", "Agadir", "Valencia",
+  "Barcelona", "Munich", "Frankfurt", "Cologne", "Lyon", "Marseille", "Athens", "Bucharest", "Kyiv", "Odessa",
+  "St. Petersburg", "Shanghai", "Beijing", "Delhi", "Karachi", "Lagos", "Accra", "Addis Ababa", "Johannesburg", "Cape Town",
+  "6th of October", "10th of Ramadan", "Sadat City", "Port Said", "Suez", "Ismailia", "Tanta", "Mansoura", "Luxor", "Aswan",
+  "المنصورة", "طنطا", "بورسعيد", "السويس", "الإسماعيلية", "الشارقة", "عجمان", "المدينة المنورة", "مكة", "الدمام",
+  "الكويت", "الدوحة", "المنامة", "مسقط", "عمان", "بيروت", "بغداد", "البصرة", "أربيل", "طرابلس", "الخرطوم", "الدار البيضاء",
 ];
 
 const COMPANY_RE =
@@ -96,54 +103,144 @@ function findCountry(line: string) {
   return sorted.find((c) => c.aliases.some((alias) => hay.includes(alias.toLowerCase())));
 }
 
+const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").toLowerCase();
+
 function findCity(line: string) {
-  const hay = line.toLowerCase();
+  const hay = fold(line);
   const sorted = [...CITIES].sort((a, b) => b.length - a.length);
-  return sorted.find((city) => hay.includes(city.toLowerCase()));
+  return sorted.find((city) => hay.includes(fold(city)));
 }
 
+const DIAL_CODES: [string, string][] = [
+  ["971", "United Arab Emirates"], ["966", "Saudi Arabia"], ["965", "Kuwait"], ["974", "Qatar"],
+  ["973", "Bahrain"], ["968", "Oman"], ["962", "Jordan"], ["961", "Lebanon"], ["964", "Iraq"],
+  ["963", "Syria"], ["970", "Palestine"], ["212", "Morocco"], ["216", "Tunisia"], ["213", "Algeria"],
+  ["218", "Libya"], ["249", "Sudan"], ["967", "Yemen"], ["20", "Egypt"], ["90", "Türkiye"],
+  ["49", "Germany"], ["31", "Netherlands"], ["33", "France"], ["39", "Italy"], ["34", "Spain"],
+  ["44", "United Kingdom"], ["7", "Russia"], ["86", "China"], ["91", "India"], ["1", "United States"],
+  ["254", "Kenya"], ["27", "South Africa"], ["30", "Greece"], ["40", "Romania"], ["32", "Belgium"],
+  ["41", "Switzerland"], ["43", "Austria"], ["48", "Poland"], ["46", "Sweden"], ["45", "Denmark"],
+  ["351", "Portugal"], ["353", "Ireland"], ["55", "Brazil"], ["52", "Mexico"], ["81", "Japan"],
+  ["82", "South Korea"], ["60", "Malaysia"], ["62", "Indonesia"], ["65", "Singapore"], ["92", "Pakistan"],
+  ["880", "Bangladesh"], ["234", "Nigeria"], ["251", "Ethiopia"],
+];
+
+export function countryFromDialCode(phone: string): string {
+  const compact = phone.replace(/[^\d+]/g, "");
+  let digits = "";
+  if (compact.startsWith("+")) digits = compact.slice(1);
+  else if (compact.startsWith("00")) digits = compact.slice(2);
+  else return "";
+  const sorted = [...DIAL_CODES].sort((a, b) => b[0].length - a[0].length);
+  return sorted.find(([code]) => digits.startsWith(code))?.[1] ?? "";
+}
+
+const EMAIL_RE = /[A-Z0-9._%+-]+\s?@\s?[A-Z0-9-]+(?:\s?\.\s?[A-Z0-9-]+)*\s?\.\s?[A-Z]{2,}/gi;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s|,;]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|eg|tr|sa|ae|co|io|de|uk|info|biz|eu|ru|cn|qa|kw|bh|om|jo|lb|ma|tn|dz)(?:\.[a-z]{2})?(?:\/[^\s|,;]*)?/gi;
+const SOCIAL_HANDLE_RE = /(?:^|[\s|,(])(@[A-Za-z0-9._]{3,30})\b/g;
+const PHONE_RE = /(?:\+|00)?\s?\(?\d[\d\s().\-/]{5,22}\d/g;
+// A label must be followed by ":" / "." / "-" or directly by the number, so "M" in "Mehmet" is never a label.
+const LABEL_PHONE_RE = /^\s*(?:telephone|telefon|phone|tel|ph|office|off|landline|fax|sabit|t|p|f|هاتف|تليفون|تلفون|فاكس)(?:\s*[:.\-]\s*|\s+(?=[+(\d]))/i;
+const LABEL_MOBILE_RE = /^\s*(?:mobile|mobil|mob|cell|gsm|cep|m|جوال|موبايل|محمول)(?:\s*[:.\-]\s*|\s+(?=[+(\d]))/i;
+const LABEL_WA_RE = /^\s*(?:whats?\s*app|wa|واتس|واتساب)(?:\s*[:.\-]\s*|\s+(?=[+(\d]))/i;
+const FAX_RE = /\bfax\b|فاكس/i;
+
+const SALUTATION_RE = /^(mr|mrs|ms|miss|dr|eng|prof|ing|müh|sayın)\.?\s+/i;
+
+const TITLE_WORDS = /(manager|director|owner|buyer|purchas|sales|ceo|cfo|coo|cto|founder|officer|head of|president|chairman|partner|executive|supervisor|coordinator|specialist|consultant|engineer|representative|müdür|müdür[üu]|mudur|genel müdür|ihracat|satın alma|satış|sahibi|ortak|yönetici|مدير|مديرة|مالك|مالكة|صاحب|صاحبة|مشتريات|رئيس|مسؤول|مهندس|تنفيذي)/i;
+const COMPANY_WORDS = /(\b(ltd|llc|inc|gmbh|company|corp|trading|imports?|exports?|foods?|agro|group|holding|industries|san|tic|şti|a\.ş|limited)\b|l\.l\.c|s\.a\.e|\bco\.|ltd\.|şti\.|a\.ş\.|شركة|مؤسسة|للتجارة|للاستيراد|للتصدير|مصنع|محدودة|شركه)/i;
+const ADDRESS_WORDS = /(street|st\.|road|rd\.|avenue|ave\.|district|floor|building|bldg|p\.o|po box|box\b|zone|industrial|block|plaza|tower|mah\.|mahalle|cad\.|cadde|sok\.|sokak|no[:.]?\s*\d|kat\b|شارع|حي|مبنى|الدور|منطقة|عمارة|طريق|ميدان)/i;
+
+type PhoneHit = { value: string; kind: "phone" | "mobile" | "whatsapp" };
+
 function cleanPhone(raw: string) {
-  const compact = raw.replace(/[^\d+]/g, "");
+  let compact = raw.replace(/[^\d+]/g, "");
+  if (compact.startsWith("00")) compact = `+${compact.slice(2)}`;
+  const plus = compact.startsWith("+");
   const digits = compact.replace(/\D/g, "");
-  if (digits.length < 8 || digits.length > 15) return "";
-  if (compact.startsWith("+")) return `+${digits}`;
-  return digits;
+  if (digits.length < 7 || digits.length > 15) return "";
+  return plus ? `+${digits}` : digits;
+}
+
+function extractPhones(line: string): PhoneHit[] {
+  const hits: PhoneHit[] = [];
+  // Split on separators that usually divide two numbers: " / ", " | ", "  " (2+ spaces), ","
+  const pieces = line
+    .split(/\s+\/\s+|\s*\|\s*|\s{2,}|\s+·\s+|,\s+(?=\+|\d{3})/)
+    .flatMap((part) => part.split(/\s+(?=(?:mob(?:ile)?|mobil|cell|gsm|cep|tel|phone|fax|whats?\s*app|جوال|موبايل|محمول|هاتف|فاكس|واتساب)\s*[:.\-]?\s*[+(\d])/i));
+  for (const piece of pieces) {
+    if (EMAIL_RE.test(piece)) { EMAIL_RE.lastIndex = 0; continue; }
+    EMAIL_RE.lastIndex = 0;
+    let kind: PhoneHit["kind"] = "phone";
+    if (LABEL_WA_RE.test(piece) || WHATSAPP_RE.test(piece)) kind = "whatsapp";
+    else if (LABEL_MOBILE_RE.test(piece) || MOBILE_RE.test(piece)) kind = "mobile";
+    else if (FAX_RE.test(piece)) kind = "phone";
+    for (const m of piece.match(PHONE_RE) ?? []) {
+      const value = cleanPhone(m);
+      if (!value) continue;
+      // reject things like dates or postal codes: needs >= 7 digits
+      if (value.replace(/\D/g, "").length < 7) continue;
+      hits.push({ value, kind });
+    }
+  }
+  return hits;
+}
+
+function isLikelyName(line: string) {
+  const words = line.replace(SALUTATION_RE, "").split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 5) return false;
+  if (/\d/.test(line)) return false;
+  if (TITLE_WORDS.test(line) || COMPANY_WORDS.test(line) || ADDRESS_WORDS.test(line)) return false;
+  const latin = words.every((w) => /^[A-ZÀ-Ý][\p{L}'’.-]*$|^[A-ZÀ-Ý.'’-]+$/u.test(w));
+  const arabic = ARABIC_RE.test(line) && words.every((w) => ARABIC_RE.test(w));
+  return latin || arabic;
 }
 
 export function parseCardText(raw: string): ParsedCard {
   const text = normalizeDigits(raw).replace(/\r/g, "");
   const lines = text
     .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean);
+  const wide = text
+    .split("\n")
+    .map((line) => line.trim())
     .filter(Boolean);
 
-  const emails = uniq(text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []);
+  // Emails (OCR sometimes inserts spaces around @ or dots)
+  const emails = uniq((text.match(EMAIL_RE) ?? []).map((e) => e.replace(/\s+/g, "").toLowerCase()));
   let withoutEmails = text;
-  for (const email of emails) withoutEmails = withoutEmails.split(email).join(" ");
+  for (const e of text.match(EMAIL_RE) ?? []) withoutEmails = withoutEmails.split(e).join(" ");
 
-  const urlMatches = withoutEmails.match(/(?:https?:\/\/|www\.)[^\s]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/gi) ?? [];
+  const urlMatches = withoutEmails.match(URL_RE) ?? [];
   const urls = uniq(
     urlMatches
-      .map((u) => u.replace(/[),.;]+$/, ""))
-      .filter((u) => !emails.some((e) => e.includes(u)) && u.includes(".") && !/^\d/.test(u)),
+      .map((u) => u.replace(/[),.;:]+$/, ""))
+      .filter((u) => u.includes(".") && !/^\d/.test(u) && !emails.some((e) => e.endsWith(u.toLowerCase()))),
   );
-  const socialUrls = urls.filter((u) => SOCIAL_RE.test(u));
+  const social: string[] = urls.filter((u) => SOCIAL_RE.test(u));
   const websites = urls.filter((u) => !SOCIAL_RE.test(u));
+  for (const line of lines) {
+    for (const m of line.matchAll(SOCIAL_HANDLE_RE)) {
+      const handle = m[1];
+      if (!handle.includes(".") || SOCIAL_RE.test(line)) social.push(SOCIAL_RE.test(line) ? `${line.match(SOCIAL_RE)?.[0]} ${handle}` : handle);
+    }
+  }
 
   const phones: string[] = [];
   const mobiles: string[] = [];
   const whatsapps: string[] = [];
-  const phoneRe = /(?:\+\d{1,3}[\s().-]*)?(?:\d[\s().-]*){7,14}\d/g;
-  for (const line of lines) {
-    const found = line.match(phoneRe) ?? [];
-    for (const rawPhone of found) {
-      const phone = cleanPhone(rawPhone);
-      if (!phone) continue;
-      if (WHATSAPP_RE.test(line)) whatsapps.push(phone);
-      else if (MOBILE_RE.test(line)) mobiles.push(phone);
-      else phones.push(phone);
+  for (const line of wide) {
+    const stripped = line.replace(EMAIL_RE, " ").replace(URL_RE, " ");
+    EMAIL_RE.lastIndex = 0;
+    URL_RE.lastIndex = 0;
+    for (const hit of extractPhones(stripped)) {
+      if (hit.kind === "whatsapp") whatsapps.push(hit.value);
+      else if (hit.kind === "mobile") mobiles.push(hit.value);
+      else phones.push(hit.value);
     }
   }
+  // If nothing was labelled mobile but one of the plain numbers is an international mobile, keep as is.
 
   const consumed = new Set<number>();
   let country = "";
@@ -152,53 +249,82 @@ export function parseCardText(raw: string): ParsedCard {
   const companies: string[] = [];
   const addresses: string[] = [];
 
-  lines.forEach((line, index) => {
-    const stripped = line
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "")
-      .replace(phoneRe, "")
-      .replace(/(?:https?:\/\/|www\.)\S+/gi, "")
-      .replace(WHATSAPP_RE, "")
-      .replace(MOBILE_RE, "")
+  const stripContacts = (line: string) =>
+    line
+      .replace(EMAIL_RE, "")
+      .replace(URL_RE, "")
+      .replace(PHONE_RE, "")
+      .replace(LABEL_WA_RE, "")
+      .replace(LABEL_MOBILE_RE, "")
+      .replace(LABEL_PHONE_RE, "")
       .replace(/^[\s|:;,-]+|[\s|:;,-]+$/g, "")
       .trim();
-    if (!stripped || stripped.length < 2) {
+
+  lines.forEach((line, index) => {
+    EMAIL_RE.lastIndex = 0; URL_RE.lastIndex = 0; PHONE_RE.lastIndex = 0;
+    const stripped = stripContacts(line);
+    if (!stripped || stripped.length < 2 || !/[\p{L}]/u.test(stripped)) {
       consumed.add(index);
       return;
     }
     const countryHit = findCountry(stripped);
     const cityHit = findCity(stripped);
-    if (countryHit && (stripped.length < 40 || cityHit)) {
-      country = country || countryHit.en;
-      if (cityHit && cityHit.toLowerCase() !== countryHit.en.toLowerCase()) city = city || cityHit;
+    const isAddress = ADDRESS_WORDS.test(stripped) || /\d/.test(stripped);
+    if ((countryHit || cityHit) && !isAddress && stripped.length < 40) {
+      if (countryHit) country = country || countryHit.en;
+      if (cityHit && (!countryHit || cityHit.toLowerCase() !== countryHit.en.toLowerCase())) city = city || cityHit;
       consumed.add(index);
       return;
     }
-    if (COMPANY_RE.test(stripped) && stripped.length < 90) {
+    if (countryHit) country = country || countryHit.en;
+    if (cityHit) city = city || cityHit;
+    if (isAddress && (ADDRESS_WORDS.test(stripped) || (cityHit && /\d/.test(stripped)))) {
+      addresses.push(stripped);
+      consumed.add(index);
+      return;
+    }
+    if (COMPANY_WORDS.test(stripped) && stripped.length < 90 && !TITLE_WORDS.test(stripped)) {
       companies.push(stripped);
       consumed.add(index);
       return;
     }
-    if (TITLE_RE.test(stripped) && stripped.length < 80) {
+    if (TITLE_WORDS.test(stripped) && stripped.length < 80) {
       titles.push(stripped);
       consumed.add(index);
       return;
     }
-    if (ADDRESS_RE.test(stripped)) {
-      addresses.push(stripped);
-      consumed.add(index);
-    }
   });
 
-  const leftovers = lines.filter((_, i) => !consumed.has(i)).map((line) =>
-    line
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "")
-      .replace(phoneRe, "")
-      .replace(/(?:https?:\/\/|www\.)\S+/gi, "")
-      .trim(),
-  ).filter((line) => line.length > 1 && line.length < 70 && /[\p{L}]/u.test(line));
+  const leftovers = lines
+    .map((line, i) => ({ i, text: consumed.has(i) ? "" : stripContacts(line) }))
+    .filter((row) => row.text.length > 1 && row.text.length < 70 && /[\p{L}]/u.test(row.text));
 
-  const latinName = leftovers.find((line) => LATIN_RE.test(line) && !ARABIC_RE.test(line) && line.split(/\s+/).length <= 6);
-  const arabicName = leftovers.find((line) => ARABIC_RE.test(line) && line.split(/\s+/).length <= 6);
+  const nameRows = leftovers.filter((row) => isLikelyName(row.text));
+  let latinName = nameRows.find((row) => LATIN_RE.test(row.text) && !ARABIC_RE.test(row.text))?.text ?? "";
+  let arabicName = nameRows.find((row) => ARABIC_RE.test(row.text))?.text ?? "";
+  if (!latinName && !arabicName && leftovers.length) {
+    // Fallback: first leftover near the title line, else first leftover.
+    const titleIndex = lines.findIndex((line) => TITLE_WORDS.test(line));
+    const near = titleIndex > 0 ? leftovers.find((row) => row.i === titleIndex - 1) : undefined;
+    const pick = near ?? leftovers[0];
+    if (ARABIC_RE.test(pick.text)) arabicName = pick.text;
+    else latinName = pick.text;
+  }
+  latinName = latinName.replace(SALUTATION_RE, "");
+
+  if (!companies.length) {
+    // Largest leftover that is not the name, often the logo text / company.
+    const candidate = leftovers.find((row) => row.text !== latinName && row.text !== arabicName && row.text.split(/\s+/).length <= 6);
+    if (candidate && !TITLE_WORDS.test(candidate.text)) companies.push(candidate.text);
+  }
+
+  if (!country) {
+    for (const p of [...mobiles, ...phones, ...whatsapps]) {
+      const c = countryFromDialCode(p);
+      if (c) { country = c; break; }
+    }
+  }
+
   const latinTitle = titles.find((line) => LATIN_RE.test(line) && !ARABIC_RE.test(line));
   const arabicTitle = titles.find((line) => ARABIC_RE.test(line));
   const latinCompany = companies.find((line) => LATIN_RE.test(line));
@@ -215,8 +341,8 @@ export function parseCardText(raw: string): ParsedCard {
     whatsapp: uniq(whatsapps).join(" · "),
     emails: emails.join(", "),
     website: websites[0] ?? "",
-    address: addresses.join(", "),
-    social: socialUrls.join(" · "),
+    address: uniq(addresses).join(", "),
+    social: uniq(social).join(" · "),
   };
 }
 

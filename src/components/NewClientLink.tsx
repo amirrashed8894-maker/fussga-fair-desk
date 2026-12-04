@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
+import { useProfile } from "../lib/profile";
 
 export function CameraIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
@@ -12,10 +13,12 @@ export function CameraIcon({ className = "h-6 w-6" }: { className?: string }) {
 
 export function NewClientLink({ fairId, prominent = false }: { fairId?: string; prominent?: boolean }) {
   const { t } = useI18n();
+  const { profile } = useProfile();
   if (!fairId) return null;
+  const to = `/fair/${fairId}/client/new${profile ? `?by=${profile}` : ""}`;
   if (!prominent) {
     return (
-      <Link to={`/fair/${fairId}/client/new`} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-gold-300 px-4 py-2 text-sm font-semibold text-crimson-950">
+      <Link to={to} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-gold-300 px-4 py-2 text-sm font-semibold text-crimson-950">
         <CameraIcon className="h-5 w-5" />
         {t.newClient}
       </Link>
@@ -23,7 +26,7 @@ export function NewClientLink({ fairId, prominent = false }: { fairId?: string; 
   }
   return (
     <Link
-      to={`/fair/${fairId}/client/new`}
+      to={to}
       className="flex min-h-[4.5rem] items-center gap-4 rounded-3xl bg-gradient-to-r from-gold-300 to-gold-200 px-5 py-4 text-crimson-950 shadow-lg shadow-crimson-950/20"
     >
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-crimson-800 text-gold-200">

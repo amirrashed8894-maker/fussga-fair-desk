@@ -6,11 +6,14 @@ import { resolveFair } from "../lib/fairs";
 import { clientsWorkbook } from "../lib/excel";
 import { downloadBlob, slugFile } from "../lib/images";
 import { useI18n } from "../lib/i18n";
+import { useProfile } from "../lib/profile";
+import { RiskBadge } from "../components/RiskBadge";
 import { formatFairRange } from "../lib/report";
 import { NewClientLink } from "../components/NewClientLink";
 import { Badge, Button, EmptyState } from "../components/ui";
 
 export function FairPage() {
+  const { profile } = useProfile();
   const { fairId = "" } = useParams();
   const { t, lang } = useI18n();
   const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
@@ -63,7 +66,7 @@ export function FairPage() {
         className="w-full rounded-2xl border border-crimson-900/10 bg-white px-4 py-3 text-base outline-none focus:ring-2 focus:ring-gold-300"
       />
       {filtered.length === 0 ? (
-        <EmptyState title={t.noClients} body={t.noClientsHint} action={<Link to={`/fair/${fair.id}/client/new`}><Button>{t.newClient}</Button></Link>} />
+        <EmptyState title={t.noClients} body={t.noClientsHint} action={<Link to={`/fair/${fair.id}/client/new${profile ? `?by=${profile}` : ""}`}><Button>{t.newClient}</Button></Link>} />
       ) : (
         <div className="space-y-2">
           {filtered.map((client) => (
@@ -74,6 +77,7 @@ export function FairPage() {
                   <p className="text-sm text-crimson-900/70">{[client.jobTitle, client.company].filter(Boolean).join(" · ")}</p>
                   <p className="text-sm text-crimson-900/60">{[client.city, client.country].filter(Boolean).join(", ")}</p>
                 </div>
+                {client.deepCheck?.color && <RiskBadge color={client.deepCheck.color} className="mt-1" />}
                 {client.interest && <Badge tone={interestTone[client.interest]}>{client.interest === "high" ? t.hot : client.interest === "medium" ? t.warm : t.cold}</Badge>}
               </div>
               {client.followUpDate && <p className="mt-2 text-xs font-semibold text-crimson-700">{t.follow}: {client.followUpDate}</p>}

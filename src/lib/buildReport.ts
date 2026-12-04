@@ -17,7 +17,7 @@ export async function buildReportModel(fair: Fair, client: Client, orders: Order
   })));
   return {
     variant,
-    dir: variant === "rana" ? "rtl" : "ltr",
+    dir: variant === "levent" ? "ltr" : "rtl",
     fair,
     client,
     orders,
