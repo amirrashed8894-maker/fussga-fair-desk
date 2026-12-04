@@ -39,7 +39,14 @@ createRoot(document.getElementById("root")!).render(
 );
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Only reload when an already-controlling service worker is replaced by a new version.
+  // On a first visit there is no controller yet; reloading there cancelled the in-flight sw.js load on WebKit.
+  let hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
     if (sessionStorage.getItem("fussga-reloaded") === "1") return;
     sessionStorage.setItem("fussga-reloaded", "1");
     window.location.reload();
