@@ -253,12 +253,22 @@ export async function ensureSeed() {
 }
 
 export async function readCompany() {
-  const row = await db.settings.get("company");
+  let row;
+  try {
+    row = await db.settings.get("company");
+  } catch {
+    return defaultCompany();
+  }
   return (row?.value as ReturnType<typeof defaultCompany>) ?? defaultCompany();
 }
 
 export async function readTeam() {
-  const row = await db.settings.get("team");
+  let row;
+  try {
+    row = await db.settings.get("team");
+  } catch {
+    return defaultTeam();
+  }
   const saved = row?.value as TeamMember[] | undefined;
   if (!saved?.length) return defaultTeam();
   const defaults = defaultTeam();

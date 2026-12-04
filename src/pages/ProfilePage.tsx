@@ -1,3 +1,4 @@
+import { mergePendingClients, usePendingSaves } from "../lib/pendingView";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -24,7 +25,9 @@ export function ProfilePage({ profile }: { profile: ProfileId }) {
   }, [profile]);
 
   const waNumber = useDeepCheckNumber();
-  const clients = useLiveQuery(() => db.clients.toArray().catch(() => [] as Client[]), []);
+  const storedClients = useLiveQuery(() => db.clients.toArray().catch(() => [] as Client[]), []);
+  const pendingSaves = usePendingSaves();
+  const clients = mergePendingClients(storedClients, pendingSaves);
   const dbFairs = useLiveQuery(() => db.fairs.toArray().catch(() => []), []);
   const fairs = mergeFairs(dbFairs);
   const fairName = (id: string) => {

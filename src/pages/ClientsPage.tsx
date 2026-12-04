@@ -1,3 +1,4 @@
+import { mergePendingClients, usePendingSaves } from "../lib/pendingView";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -10,7 +11,9 @@ import { RiskBadge } from "../components/RiskBadge";
 
 export function ClientsPage() {
   const { t, lang } = useI18n();
-  const clients = useLiveQuery(() => db.clients.toArray().catch(() => [] as Client[]), []);
+  const storedClients = useLiveQuery(() => db.clients.toArray().catch(() => [] as Client[]), []);
+  const pendingSaves = usePendingSaves();
+  const clients = mergePendingClients(storedClients, pendingSaves);
   const dbFairs = useLiveQuery(() => db.fairs.toArray().catch(() => []), []);
   const fairs = mergeFairs(dbFairs);
   const [query, setQuery] = useState("");

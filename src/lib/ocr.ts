@@ -10,8 +10,17 @@ function asset(path: string) {
   return new URL(path, window.location.origin + import.meta.env.BASE_URL).href;
 }
 
+let workerCreationFailed = false;
+export function markWorkerCreationFailed(reason: string) {
+  if (!workerCreationFailed) ocrLog(`local engine: Worker creation failed (${reason}); using server OCR`);
+  workerCreationFailed = true;
+}
 export function workersSupported() {
-  return typeof Worker !== "undefined" && typeof WebAssembly !== "undefined";
+  try {
+    return !workerCreationFailed && typeof Worker !== "undefined" && typeof WebAssembly !== "undefined";
+  } catch {
+    return false;
+  }
 }
 
 export function getOcrWorker(onProgress?: (update: OcrProgress) => void, lang: OcrLang = "eng") {
@@ -44,6 +53,7 @@ export function getOcrWorker(onProgress?: (update: OcrProgress) => void, lang: O
     }).catch((error) => {
       workers.delete(lang);
       ocrLog(`local engine: failed to start (${lang}): ${error instanceof Error ? error.message : String(error)}`);
+      markWorkerCreationFailed(error instanceof Error ? error.message : String(error));
       throw error;
     });
     workers.set(lang, promise);

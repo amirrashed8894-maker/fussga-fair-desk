@@ -1,3 +1,5 @@
+import { mergePendingClients, usePendingSaves } from "../lib/pendingView";
+import type { Client, OrderLine } from "../lib/types";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useParams } from "react-router-dom";
 import { useState } from "react";
@@ -16,10 +18,11 @@ export function FairPage() {
   const { profile } = useProfile();
   const { fairId = "" } = useParams();
   const { t, lang } = useI18n();
-  const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
+  const storedFair = useLiveQuery(() => db.fairs.get(fairId).catch(() => undefined), [fairId]);
   const fair = resolveFair(storedFair, fairId);
-  const storedClients = useLiveQuery(() => db.clients.where("fairId").equals(fairId).toArray(), [fairId]);
-  const clients = storedClients ?? [];
+  const storedClients = useLiveQuery(() => db.clients.where("fairId").equals(fairId).toArray().catch(() => [] as Client[]), [fairId]);
+  const pendingSaves = usePendingSaves();
+  const clients = mergePendingClients(storedClients, pendingSaves, fairId);
   const [query, setQuery] = useState("");
 
   if (!fair && storedFair === undefined) return <p className="text-sm">{t.loading}</p>;
@@ -32,7 +35,9 @@ export function FairPage() {
   });
 
   async function exportExcel() {
-    const orders = await db.orders.where("fairId").equals(fairId).toArray();
+    const storedOrders = await db.orders.where("fairId").equals(fairId).toArray().catch(() => [] as OrderLine[]);
+    const pendingIds = new Set(pendingSaves.map((p) => p.client.id));
+    const orders = [...storedOrders.filter((o) => !pendingIds.has(o.clientId)), ...pendingSaves.filter((p) => p.client.fairId === fairId).flatMap((p) => p.orders)];
     const bytes = clientsWorkbook(fair!, clients!, orders);
     downloadBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `FUSSGA_${slugFile(fair!.nameEn)}_clients.xlsx`);
   }

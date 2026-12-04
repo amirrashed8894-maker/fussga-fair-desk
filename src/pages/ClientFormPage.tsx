@@ -127,6 +127,7 @@ export function ClientFormPage() {
   if (!draftIdRef.current) draftIdRef.current = uid();
   const draftKey = formDraftKey(fairId, clientId, byParam);
   const draftReady = useRef(false);
+  const draftSaved = useRef(false);
 
   // Country / destination-port dropdowns (ISO countries; UN/LOCODE seaports filtered by country).
   const geoLang = lang === "ar" ? "ar" : lang === "tr" ? "tr" : "en";
@@ -194,6 +195,7 @@ export function ClientFormPage() {
   latestForm.current = { draft, lines, front, back };
   useEffect(() => {
     const persistNow = () => {
+      if (draftSaved.current) return;
       const { draft: d, lines: l, front: f, back: b } = latestForm.current;
       const empty = !l.length && !f && !b && !Object.values(d).some((v) => typeof v === "string" && v.trim());
       if (empty) return;
@@ -222,9 +224,10 @@ export function ClientFormPage() {
     if (!clientId && !draftReady.current) return;
     const empty = !draft.fullName.trim() && !draft.company.trim() && !lines.length && !front && !back
       && !Object.values(draft).some((v) => typeof v === "string" && v.trim());
-    if (empty) return;
+    if (empty || draftSaved.current) return;
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
+      if (draftSaved.current) return;
       void (async () => {
         const [f, b] = await Promise.all([compressForStorage(front).catch(() => null), compressForStorage(back).catch(() => null)]);
         writeFormDraft(draftKey, { draft: { ...draft, __newId: draftIdRef.current } as Record<string, unknown>, lines, front: f, back: b, savedAt: Date.now() });
@@ -395,6 +398,9 @@ export function ClientFormPage() {
       ocrLog("save: pending, staying on form");
       return;
     }
+    draftSaved.current = true;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    clearFormDraft(draftKey);
     navigate(`/fair/${fairId}/client/${id}`, { state: { saved: true } });
   }
 

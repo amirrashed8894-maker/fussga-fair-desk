@@ -42,7 +42,18 @@ export function DbStatusBanner() {
     },
   };
   const l = lang === "ar" ? "ar" : lang === "tr" ? "tr" : "en";
-  if (!dbState.blocked && !dbState.versionChanged && !pending) return null;
+  const limited = (() => {
+    try { return typeof indexedDB === "undefined" || typeof WebAssembly === "undefined" || typeof Worker === "undefined"; } catch { return true; }
+  })();
+  const [limitedDismissed, setLimitedDismissed] = useState(() => {
+    try { return sessionStorage.getItem("fussga-limited-banner") === "1"; } catch { return false; }
+  });
+  const limitedText = {
+    ar: "وضع القفل (Lockdown) شغال، البرنامج شغال بوضع احتياطي.",
+    en: "Lockdown Mode is on: the app runs in fallback mode. Your data is saved on this device; if you can, open it in normal Safari.",
+    tr: "Kilit Modu (Lockdown) açık: uygulama yedek modda çalışıyor. Verileriniz bu cihaza kaydedilir; mümkünse normal Safari'de açın.",
+  };
+  if (!dbState.blocked && !dbState.versionChanged && !pending && !(limited && !limitedDismissed)) return null;
   return (
     <div className="space-y-1 px-3 pt-2" data-testid="db-status-banner">
       {dbState.blocked && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">{text.blocked[l]}</p>}
@@ -53,6 +64,12 @@ export function DbStatusBanner() {
         </p>
       )}
       {pending > 0 && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-900">{text.pending[l]}</p>}
+      {limited && !limitedDismissed && (
+        <p className="flex items-start justify-between gap-2 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="limited-mode-banner">
+          <span>{limitedText[l]}</span>
+          <button type="button" aria-label="close" className="px-1" onClick={() => { setLimitedDismissed(true); try { sessionStorage.setItem("fussga-limited-banner", "1"); } catch { /* ignore */ } }}>×</button>
+        </p>
+      )}
     </div>
   );
 }
