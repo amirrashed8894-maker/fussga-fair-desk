@@ -54,22 +54,93 @@ function Sheet({ children, dir }: { children: ReactNode; dir: "ltr" | "rtl" }) {
   );
 }
 
+function rosterFor(model: ReportModel) {
+  return (model.variant === "rana" ? ["rana"] : ["levent", "amir"])
+    .map((id) => model.team.find((person) => person.id === id))
+    .filter((person) => person != null);
+}
+
+/**
+ * Bottom band on every page: the photo(s) of the person who prepared the copy at the physical
+ * bottom-left (Levent copy: Levent + Amir, Rana copy: Rana), and the faint Al-Rashed logo
+ * at the bottom centre. Laid out left-to-right regardless of the page direction.
+ */
+function SignatureBand({ model }: { model: ReportModel }) {
+  const roster = rosterFor(model);
+  return (
+    <div
+      dir="ltr"
+      style={{
+        position: "relative",
+        height: "27mm",
+        background: "#fff",
+        borderTop: `0.3mm solid ${line}`,
+        boxSizing: "border-box",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          transform: "translate(-50%, -50%)",
+          opacity: 0.2,
+          height: "23mm",
+          display: "flex",
+          alignItems: "center",
+        }}
+      >
+        <img
+          src={`${import.meta.env.BASE_URL}brand/alrashed-logo.png`}
+          alt="Al-Rashed"
+          style={{ height: "23mm", width: "auto", display: "block" }}
+        />
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: "8mm",
+          top: "50%",
+          transform: "translateY(-50%)",
+          display: "flex",
+          gap: "4mm",
+          alignItems: "flex-start",
+        }}
+      >
+        {roster.map((person) => {
+          const name = personName(model.variant, person);
+          const initials = person.nameEn.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
+          return (
+            <div key={person.id} style={{ textAlign: "center", width: "24mm" }}>
+              <Portrait src={person.photoUrl} initials={initials} size="17mm" />
+              <div style={{ marginTop: "1mm", fontSize: "8px", fontWeight: 700, color: ink, lineHeight: 1.2 }}>{name.primary}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Footer({ model, page, pages }: { model: ReportModel; page: number; pages: number }) {
   const copy = reportCopy(model.variant);
   const city = model.variant === "rana" ? model.fair.cityAr || model.fair.cityEn : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
   return (
-    <footer style={{ background: deep, color: "#F6E3B0", padding: "3.5mm 10mm", display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "8.5px", lineHeight: 1.45 }}>
-      <div>
-        <div style={{ fontWeight: 700 }}>{model.variant === "rana" ? model.company.nameAr : model.company.nameEn}</div>
-        <div dir="ltr">{model.company.email} · {model.company.website.replace(/^https?:\/\//, "")}</div>
-        <div dir="ltr">EG {model.company.phoneEg} · TR {model.company.phoneTr}</div>
-      </div>
-      <div style={{ textAlign: model.dir === "rtl" ? "left" : "right" }}>
-        <div>{copy.hall} {model.fair.hall} · {copy.stand} {model.fair.stand} · {city}</div>
-        <div>{copy.confidential}</div>
-        <div>{copy.page} {page} / {pages}</div>
-      </div>
-    </footer>
+    <div style={{ marginTop: "auto" }}>
+      <SignatureBand model={model} />
+      <footer style={{ background: deep, color: "#F6E3B0", padding: "3.5mm 10mm", display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "8.5px", lineHeight: 1.45 }}>
+        <div>
+          <div style={{ fontWeight: 700 }}>{model.variant === "rana" ? model.company.nameAr : model.company.nameEn}</div>
+          <div dir="ltr">{model.company.email} · {model.company.website.replace(/^https?:\/\//, "")}</div>
+          <div dir="ltr">EG {model.company.phoneEg} · TR {model.company.phoneTr}</div>
+        </div>
+        <div style={{ textAlign: model.dir === "rtl" ? "left" : "right" }}>
+          <div>{copy.hall} {model.fair.hall} · {copy.stand} {model.fair.stand} · {city}</div>
+          <div>{copy.confidential}</div>
+          <div>{copy.page} {page} / {pages}</div>
+        </div>
+      </footer>
+    </div>
   );
 }
 
@@ -120,14 +191,14 @@ function Pill({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Portrait({ src, initials }: { src: string | null; initials: string }) {
+function Portrait({ src, initials, size = "24mm" }: { src: string | null; initials: string; size?: string }) {
   // Painted as a CSS background: WebKit's html-to-image drops <img> content inside clipped
   // (overflow: hidden / border-radius) boxes when rasterising to canvas for the PDF.
   return (
     <div
       style={{
-        width: "24mm",
-        height: "24mm",
+        width: size,
+        height: size,
         borderRadius: "50%",
         border: `0.7mm solid ${gold}`,
         background: deep,
@@ -228,10 +299,6 @@ export function ReportView({ model }: { model: ReportModel }) {
   const client = model.client;
   const typeLabel = labelValue(model.variant, "type", client.clientType);
   const interestLabel = labelValue(model.variant, "interest", client.interest);
-  const roster = (model.variant === "rana" ? ["rana"] : ["levent", "amir"])
-    .map((id) => model.team.find((person) => person.id === id))
-    .filter((person) => person != null);
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8mm" }}>
       <Sheet dir={model.dir}>
@@ -239,23 +306,6 @@ export function ReportView({ model }: { model: ReportModel }) {
         <div style={{ padding: "5mm 10mm 4mm", flex: 1 }}>
           <div style={{ fontSize: "12px", fontWeight: 700 }}>{copy.prepared}</div>
           <div style={{ fontSize: "11px", color: "#6E4A56", marginBottom: "4mm" }}>{copy.prepared2}</div>
-          <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.08em", color: crimson, marginBottom: "2mm" }}>{copy.team}</div>
-          <div style={{ display: "flex", justifyContent: "center", gap: "10mm", marginBottom: "4mm" }}>
-            {roster.map((person) => {
-              const name = personName(model.variant, person);
-              const title = personTitle(model.variant, person);
-              const initials = person.nameEn.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
-              return (
-                <div key={person.id} style={{ textAlign: "center", width: "46mm" }}>
-                  <Portrait src={person.photoUrl} initials={initials} />
-                  <div style={{ marginTop: "1.5mm", fontSize: "11px", fontWeight: 700 }}>{name.primary}</div>
-                  {name.secondary && <div style={{ fontSize: "8.5px", color: "#6E4A56" }}>{name.secondary}</div>}
-                  <div style={{ fontSize: "8.5px", lineHeight: 1.3, marginTop: "0.5mm" }}>{title.primary}</div>
-                  {title.secondary && <div style={{ fontSize: "8px", color: "#6E4A56" }}>{title.secondary}</div>}
-                </div>
-              );
-            })}
-          </div>
           <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.08em", color: crimson, marginBottom: "2mm" }}>{copy.client}</div>
           <div style={{ display: "grid", gridTemplateColumns: "68mm 1fr", gap: "4mm" }}>
             <div>
