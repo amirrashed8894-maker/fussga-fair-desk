@@ -399,6 +399,7 @@ export function ReportView({ model }: { model: ReportModel }) {
     : rosterFor(model).map((p) => personName(model.variant, p).primary).join(" + ");
 
   const hasNotes = Boolean(client.notes && client.notes.trim());
+  const hasRequirements = Boolean(client.requirements && client.requirements.trim());
   const hasCheck = Boolean(client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources));
   const infoRows: InfoRow[] = [
     { label: copy.company, value: client.company, span: true },
@@ -475,8 +476,14 @@ export function ReportView({ model }: { model: ReportModel }) {
           </div>
 
           {/* Preferences / notes + company check: sized to content, hidden when empty. */}
-          {hasNotes || hasCheck ? (
-            <div style={{ display: "grid", gridTemplateColumns: hasNotes && hasCheck ? "1.3fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
+          {hasNotes || hasCheck || hasRequirements ? (
+            <div style={{ display: "grid", gridTemplateColumns: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length > 1 ? "1fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
+              {hasRequirements && (
+                <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, gridColumn: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length === 3 ? "1 / -1" : undefined }}>
+                  <LabelStack label={b.requirements} />
+                  <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.requirements}</div>
+                </div>
+              )}
               {hasNotes && (
                 <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream }}>
                   <LabelStack label={b.preferences} />

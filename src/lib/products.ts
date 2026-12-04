@@ -24,7 +24,10 @@ export function officialProduct(spec: SeedProduct): Product {
 function mergeNamed(dbList: Named[] | undefined, officialList: Named[]): Named[] {
   const list = [...(dbList ?? [])];
   for (const item of officialList) {
-    if (!list.some((row) => row.id === item.id || norm(row.en) === norm(item.en))) list.push(item);
+    const index = list.findIndex((row) => row.id === item.id || norm(row.en) === norm(item.en));
+    if (index === -1) list.push(item);
+    // Official option: refresh the Arabic/Turkish labels (keeps the stored id).
+    else list[index] = { ...list[index], ar: item.ar || list[index].ar, tr: item.tr || list[index].tr };
   }
   return list;
 }
@@ -60,8 +63,9 @@ export function mergeProducts(dbProducts: Product[] | undefined | null): Product
       catalogKey: spec.key,
       category: spec.category,
       en: found.en || base.en,
-      ar: found.ar || base.ar,
-      tr: found.tr || base.tr,
+      // Official products always use the official Arabic/Turkish names.
+      ar: base.ar || found.ar,
+      tr: base.tr || found.tr,
       varieties: mergeNamed(found.varieties, base.varieties),
       packings: mergeNamed(found.packings, base.packings),
       grades: mergeNamed(found.grades, base.grades),

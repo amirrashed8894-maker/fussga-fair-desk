@@ -130,9 +130,9 @@ function toNamed(items: SeedNamed[]): Named[] {
 function mergeNamed(existing: Named[] | undefined, official: SeedNamed[]): Named[] {
   const list = [...(existing ?? [])];
   for (const item of official) {
-    if (!list.some((row) => norm(row.en) === norm(item.en) || row.id === item.key)) {
-      list.push({ id: item.key, en: item.en, ar: item.ar, tr: item.tr });
-    }
+    const index = list.findIndex((row) => norm(row.en) === norm(item.en) || row.id === item.key);
+    if (index === -1) list.push({ id: item.key, en: item.en, ar: item.ar, tr: item.tr });
+    else list[index] = { ...list[index], ar: item.ar || list[index].ar, tr: item.tr || list[index].tr };
   }
   return list;
 }
@@ -180,7 +180,7 @@ export async function ensureOfficialCatalog() {
       }
       claimed.add(found.id);
       const adopted = found.catalogKey !== spec.key;
-      const next: Product = { ...found, catalogKey: spec.key, sizeMode: spec.sizeMode ?? found.sizeMode ?? "list" };
+      const next: Product = { ...found, catalogKey: spec.key, ar: spec.ar, tr: spec.tr, sizeMode: spec.sizeMode ?? found.sizeMode ?? "list" };
       if (adopted && migrating) {
         // One-time upgrade of a legacy placeholder row to the official product definition.
         next.en = spec.en;

@@ -56,6 +56,14 @@ const en = {
   ocrRetry: "Retry reading",
   ocrStepEngine: "loading OCR engine",
   ocrStepLanguages: "loading languages",
+  ocrStepStarting: "starting",
+  ocrStepServer: "reading on server (backup)",
+  ocrDebugTitle: "OCR debug log",
+  ocrDebugHint: "If reading a card fails, copy this log or take a screenshot and send it.",
+  ocrDebugCopy: "Copy log",
+  ocrDebugClear: "Clear",
+  ocrDebugCopied: "Copied",
+  ocrDebugShow: "Show OCR debug log",
   ocrStepPreparing: "preparing image",
   ocrStepReading: "reading text",
   cardBackOptional: "Back of card (optional)",
@@ -137,6 +145,9 @@ const en = {
   cold: "Cold",
   orders: "Product request",
   addLine: "Add line",
+clientRequirements: "Client requirements",
+clientRequirementsHint: "Specs, quality, certificates, delivery… (free text)",
+specNotes: "Spec notes",
   removeLine: "Remove",
   product: "Product",
   variety: "Variety",
@@ -372,6 +383,14 @@ const ar = {
   ocrRetry: "إعادة قراءة الكارت",
   ocrStepEngine: "تحميل محرك القراءة",
   ocrStepLanguages: "تحميل اللغات",
+  ocrStepStarting: "بدء التشغيل",
+  ocrStepServer: "القراءة عبر الخادم (احتياطي)",
+  ocrDebugTitle: "سجل تشخيص قراءة الكارت",
+  ocrDebugHint: "إذا فشلت قراءة الكارت، انسخ هذا السجل أو التقط صورة للشاشة وأرسلها.",
+  ocrDebugCopy: "نسخ السجل",
+  ocrDebugClear: "مسح",
+  ocrDebugCopied: "تم النسخ",
+  ocrDebugShow: "عرض سجل تشخيص القراءة",
   ocrStepPreparing: "تجهيز الصورة",
   ocrStepReading: "قراءة النص",
   cardBackOptional: "ظهر الكارت (اختياري)",
@@ -453,6 +472,9 @@ const ar = {
   cold: "بارد",
   orders: "طلب المنتجات",
   addLine: "إضافة صنف",
+clientRequirements: "مواصفات العميل",
+clientRequirementsHint: "المواصفات والجودة والشهادات والتسليم… (نص حر)",
+specNotes: "ملاحظات المواصفات",
   removeLine: "حذف",
   product: "المنتج",
   variety: "الصنف",
@@ -688,6 +710,14 @@ const tr: { [K in keyof typeof en]: string } = {
   ocrRetry: "Tekrar oku",
   ocrStepEngine: "OCR motoru yükleniyor",
   ocrStepLanguages: "diller yükleniyor",
+  ocrStepStarting: "başlatılıyor",
+  ocrStepServer: "sunucuda okunuyor (yedek)",
+  ocrDebugTitle: "OCR hata ayıklama kaydı",
+  ocrDebugHint: "Kart okuma başarısız olursa bu kaydı kopyalayın veya ekran görüntüsü alıp gönderin.",
+  ocrDebugCopy: "Kaydı kopyala",
+  ocrDebugClear: "Temizle",
+  ocrDebugCopied: "Kopyalandı",
+  ocrDebugShow: "OCR hata ayıklama kaydını göster",
   ocrStepPreparing: "görüntü hazırlanıyor",
   ocrStepReading: "metin okunuyor",
   cardBackOptional: "Kartın arkası (isteğe bağlı)",
@@ -769,6 +799,9 @@ const tr: { [K in keyof typeof en]: string } = {
   cold: "Soğuk",
   orders: "Ürün talebi",
   addLine: "Satır ekle",
+clientRequirements: "Müşteri gereksinimleri",
+clientRequirementsHint: "Şartname, kalite, sertifikalar, teslimat… (serbest metin)",
+specNotes: "Şartname notları",
   removeLine: "Kaldır",
   product: "Ürün",
   variety: "Çeşit",
@@ -959,10 +992,24 @@ type I18nValue = {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
+function currentHashPath(): { path: string; search: string } {
+  if (typeof window === "undefined") return { path: "/", search: "" };
+  const hash = window.location.hash.replace(/^#/, "");
+  const [path, search = ""] = hash.split("?");
+  return { path: path || "/", search };
+}
+
+/** Levent's page and the client form opened from it (?by=levent) default to English; everything else to Arabic. */
+export function routeDefaultLang(loc: { path: string; search: string }): Lang {
+  if (/^\/levent(\/|$)/.test(loc.path)) return "en";
+  if (/\/client\//.test(loc.path) && new URLSearchParams(loc.search).get("by") === "levent") return "en";
+  return "ar";
+}
+
 function initialLang(): Lang {
-  const saved = localStorage.getItem("fussga-lang");
-  if (saved === "en" || saved === "ar" || saved === "tr") return saved;
-  return navigator.language.toLowerCase().startsWith("ar") ? "ar" : "en";
+  // Default Arabic everywhere except Levent's page/flow (English). The route default is applied
+  // on every navigation by <LanguageRouteDefault>; a manual toggle lasts until the next navigation.
+  return routeDefaultLang(currentHashPath());
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {

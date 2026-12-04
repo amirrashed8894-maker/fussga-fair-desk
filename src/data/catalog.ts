@@ -22,11 +22,11 @@ const frozenGrades: SeedNamed[] = [
 ];
 
 const frozenPackings: SeedNamed[] = [
-  n("bulk-carton-10kg", "Bulk carton 10 kg", "كرتونة سائب 10 كجم", "10 kg dökme koli"),
-  n("carton-8kg", "Carton 8 kg", "كرتونة 8 كجم", "8 kg koli"),
-  n("retail-bag-1kg", "Retail bag 1 kg", "كيس تجزئة 1 كجم", "1 kg perakende poşet"),
-  n("retail-bag-500g", "Retail bag 500 g", "كيس تجزئة 500 جم", "500 g perakende poşet"),
-  n("retail-bag-400g", "Retail bag 400 g", "كيس تجزئة 400 جم", "400 g perakende poşet"),
+  n("bulk-carton-10kg", "Bulk carton 10 kg", "كرتون 10 كجم بالك", "10 kg dökme koli"),
+  n("carton-8kg", "Carton 8 kg", "كرتون 8 كجم", "8 kg koli"),
+  n("retail-bag-1kg", "Retail bag 1 kg", "أكياس 1 كجم", "1 kg perakende poşet"),
+  n("retail-bag-500g", "Retail bag 500 g", "أكياس 500 جم", "500 g perakende poşet"),
+  n("retail-bag-400g", "Retail bag 400 g", "أكياس 400 جم", "400 g perakende poşet"),
 ];
 
 const frozen = (key: string, en: string, ar: string, tr: string): SeedProduct => ({
@@ -48,7 +48,7 @@ export const officialCatalog: SeedProduct[] = [
     key: "fresh-valencia-juice-oranges",
     category: "fresh",
     en: "Valencia Oranges for Juice",
-    ar: "برتقال عصير فالنسيا",
+    ar: "برتقال فالنسيا عصير",
     tr: "Meyve suyu için Valencia portakal",
     varieties: [],
     packings: [n("carton-15-16kg", "Carton 15–16 kg", "كرتونة 15–16 كجم", "15–16 kg koli")],

@@ -123,6 +123,12 @@ export function ClientPage() {
           ))}
         </dl>
         {client.notes && <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-cream p-3 text-sm">{client.notes}</p>}
+        {client.requirements && (
+          <div className="mt-3 rounded-2xl bg-cream p-3 text-sm" data-testid="client-requirements-view">
+            <p className="text-xs font-semibold text-crimson-900/60">{t.clientRequirements}</p>
+            <p className="whitespace-pre-wrap">{client.requirements}</p>
+          </div>
+        )}
         {(client.deepCheck?.color || client.deepCheck?.notes || client.deepCheck?.sources) && (
           <div className="mt-3 space-y-1 rounded-2xl border border-crimson-900/10 p-3 text-sm">
             <div className="flex items-center gap-2"><span className="text-xs font-semibold text-crimson-900/60">{t.deepCheckResult}</span><RiskBadge color={client.deepCheck?.color} /></div>

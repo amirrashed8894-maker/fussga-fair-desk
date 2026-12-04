@@ -18,6 +18,7 @@ import { useI18n } from "../lib/i18n";
 import { compressImage } from "../lib/images";
 import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
 import { OcrTimeoutError, recognizeCard, warmUpOcr } from "../lib/ocr";
+import { ocrLog } from "../lib/ocrDebug";
 import { parseCardText, type ParsedCard } from "../lib/parseCard";
 import type { Client, ClientType, Interest, OrderLine, Product } from "../lib/types";
 import { mergeProducts } from "../lib/products";
@@ -180,6 +181,7 @@ export function ClientFormPage() {
   }
 
   const ocrRun = useRef(0);
+  const ocrWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { warmUpOcr(); }, []);
 
   async function runOcr(source: StoredBinary) {
@@ -187,9 +189,19 @@ export function ClientFormPage() {
     if (!image) return;
     const run = ++ocrRun.current;
     setOcrProblem("");
-    setStatus(`${t.reading} 0%`);
+    setStatus(`${t.reading} ${t.ocrStepStarting} · 0%`);
     setOcrPct(0);
+    ocrLog(`--- read card requested (lang ${lang})`);
     setError("");
+    // UI watchdog: whatever happens inside the OCR pipeline, the status can never stay stuck.
+    if (ocrWatchdog.current) clearTimeout(ocrWatchdog.current);
+    ocrWatchdog.current = setTimeout(() => {
+      if (run !== ocrRun.current) return;
+      ocrRun.current++;
+      ocrLog("UI watchdog: no result after 50s, showing retry / manual buttons");
+      setStatus("");
+      setOcrProblem(t.ocrTimeout);
+    }, 50000);
     try {
       const text = await recognizeCard(image, (update) => {
         if (run !== ocrRun.current) return;
@@ -198,17 +210,20 @@ export function ClientFormPage() {
         const st = update.status;
         let pct = 0;
         let step = "";
-        if (/loading tesseract core/.test(st)) { pct = p * 10; step = t.ocrStepEngine; }
+        if (/^starting/.test(st)) { pct = 2; step = t.ocrStepStarting; }
+        else if (/server ocr/.test(st)) { pct = 45; step = t.ocrStepServer; }
+        else if (/loading tesseract core/.test(st)) { pct = p * 10; step = t.ocrStepEngine; }
         else if (/initializing tesseract/.test(st)) { pct = 10 + p * 10; step = t.ocrStepEngine; }
         else if (/loading language/.test(st)) { pct = 20 + p * 15; step = t.ocrStepLanguages; }
         else if (/initializing api/.test(st)) { pct = 35 + p * 5; step = t.ocrStepLanguages; }
         else if (/recognizing/.test(st)) { pct = 40 + p * 58; step = t.ocrStepReading; }
-        else if (/preparing/.test(st)) { pct = 38; step = t.ocrStepPreparing; }
+        else if (/preparing/.test(st)) { pct = 4; step = t.ocrStepPreparing; }
         const rounded = Math.round(pct);
         setOcrPct((current) => Math.max(current, rounded));
         setStatus(`${t.reading} ${step ? `${step} · ` : ""}${rounded}%`);
       });
       if (run !== ocrRun.current) return;
+      if (ocrWatchdog.current) clearTimeout(ocrWatchdog.current);
       const next = parseCardText(text);
       setParsed(next);
       setDraft((current) => ({ ...overlayDraft(current, next, "empty"), ocrText: text }));
@@ -216,6 +231,7 @@ export function ClientFormPage() {
       if (!text.trim()) setOcrProblem(t.ocrFailed);
     } catch (reason) {
       if (run !== ocrRun.current) return;
+      if (ocrWatchdog.current) clearTimeout(ocrWatchdog.current);
       if (!(reason instanceof OcrTimeoutError)) console.error(reason);
       setStatus("");
       setOcrProblem(reason instanceof OcrTimeoutError ? t.ocrTimeout : t.ocrFailed);
@@ -424,6 +440,7 @@ export function ClientFormPage() {
           </Field>
         </div>
 <div className="sm:col-span-2"><Field label={t.notes}><TextArea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></Field></div>
+<div className="sm:col-span-2"><Field label={t.clientRequirements}><TextArea data-testid="client-requirements" rows={3} value={draft.requirements ?? ""} placeholder={t.clientRequirementsHint} onChange={(event) => setDraft({ ...draft, requirements: event.target.value })} /></Field></div>
       </section>
 
       <OrderEditor products={products ?? []} lines={lines} onChange={setLines} fairId={fairId} clientId={clientId ?? "draft"} />

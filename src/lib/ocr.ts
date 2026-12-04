@@ -1,16 +1,28 @@
 import { createWorker, type Worker } from "tesseract.js";
+import { ocrLog } from "./ocrDebug";
 
 export type OcrProgress = { status: string; progress: number };
 
-let workerPromise: Promise<Worker> | null = null;
+export type OcrLang = "eng" | "ara";
+const workers = new Map<OcrLang, Promise<Worker>>();
 
 function asset(path: string) {
   return new URL(path, window.location.origin + import.meta.env.BASE_URL).href;
 }
 
-export function getOcrWorker(onProgress?: (update: OcrProgress) => void) {
-  if (!workerPromise) {
-    workerPromise = createWorker("eng+ara", 1, {
+export function workersSupported() {
+  return typeof Worker !== "undefined" && typeof WebAssembly !== "undefined";
+}
+
+export function getOcrWorker(onProgress?: (update: OcrProgress) => void, lang: OcrLang = "eng") {
+  let promise = workers.get(lang);
+  if (!promise) {
+    if (!workersSupported()) {
+      ocrLog(`local engine: Worker/WebAssembly unavailable`);
+      return Promise.reject(new Error("Web Workers unavailable"));
+    }
+    ocrLog(`local engine: creating worker (${lang})`);
+    promise = createWorker(lang, 1, {
       workerPath: asset("tesseract/worker.min.js"),
       workerBlobURL: false,
       corePath: asset("tesseract/tesseract-core-lstm.wasm.js"),
@@ -23,12 +35,20 @@ export function getOcrWorker(onProgress?: (update: OcrProgress) => void) {
           progress: typeof message.progress === "number" ? message.progress : 0,
         });
       },
+      errorHandler: (error: unknown) => {
+        ocrLog(`local engine error: ${error instanceof Error ? error.message : String(error)}`);
+      },
+    }).then((worker) => {
+      ocrLog(`local engine: ready (${lang})`);
+      return worker;
     }).catch((error) => {
-      workerPromise = null;
+      workers.delete(lang);
+      ocrLog(`local engine: failed to start (${lang}): ${error instanceof Error ? error.message : String(error)}`);
       throw error;
     });
+    workers.set(lang, promise);
   }
-  return workerPromise;
+  return promise;
 }
 
 /** Real contact evidence only (an email/website, or a phone-like run of 7+ digits), so OCR noise like "+ 20" can't stop the rotation retries. */
@@ -50,22 +70,18 @@ export class OcrTimeoutError extends Error {
 export const OCR_TIMEOUT_MS = 25000;
 
 export async function terminateOcrWorker() {
-  const pending = workerPromise;
-  workerPromise = null;
-  if (!pending) return;
-  // If the worker itself never finished loading (stuck download), don't wait for it forever;
-  // terminate it whenever it eventually resolves.
-  const worker = await Promise.race([pending.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
-  if (worker) {
-    await worker.terminate().catch(() => undefined);
-  } else {
-    void pending.then((w) => w.terminate()).catch(() => undefined);
+  const pending = [...workers.values()];
+  workers.clear();
+  // Never block the UI on termination: a worker that never finished loading can't be awaited.
+  for (const p of pending) {
+    void p.then((w) => w.terminate()).catch(() => undefined);
   }
 }
 
 /** Start loading the OCR engine in the background (e.g. when the form opens) so capture is fast. */
 export function warmUpOcr() {
-  void getOcrWorker().catch(() => undefined);
+  if (!workersSupported()) return;
+  void getOcrWorker(undefined, "eng").catch(() => undefined);
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -96,33 +112,132 @@ function isJunk(text: string, confidence: number) {
  * - optional lower-part pass for a missed bottom address line
  * - overall timeout (default 40s): on timeout the worker is terminated and OcrTimeoutError thrown
  */
-export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgress) => void, timeoutMs = OCR_TIMEOUT_MS) {
-  const deadline = Date.now() + timeoutMs;
+export const LOCAL_STALL_MS = 8000;
+export const OCR_TOTAL_TIMEOUT_MS = 45000;
+
+/**
+ * OCR a business card photo.
+ * - Local engine: eng first (less memory), ara afterwards only if Arabic is detected and needed.
+ * - Server fallback (OCR.space): starts automatically if the local engine has not started reading
+ *   within 8s, or immediately if Web Workers are unavailable / the local engine fails.
+ * - Overall cap 45s so Retry / manual buttons always appear.
+ */
+export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgress) => void, timeoutMs = OCR_TOTAL_TIMEOUT_MS) {
+  const started = Date.now();
+  ocrLog(`OCR start: image ${Math.round(blob.size / 1024)} KB ${blob.type || ""}`);
+  onProgress?.({ status: "starting", progress: 0 });
+  const { prepareCardForOcr } = await import("./ocrPreprocess");
+  let preparedBlob = blob;
   try {
-    return await withTimeout(recognizeInner(blob, onProgress, deadline), timeoutMs);
+    const prepared = await prepareCardForOcr(blob, 1200);
+    preparedBlob = prepared.blob;
+    ocrLog(`prepared image: ${prepared.width}x${prepared.height}, card cropped: ${prepared.cropped ? "yes" : "no"}`);
   } catch (error) {
-    if (error instanceof OcrTimeoutError) await terminateOcrWorker();
-    throw error;
+    ocrLog(`prepare failed, using original: ${error instanceof Error ? error.message : String(error)}`);
   }
+  onProgress?.({ status: "preparing image", progress: 0 });
+
+  return new Promise<string>((resolve, reject) => {
+    let settled = false;
+    let remoteStarted = false;
+    let localFailed = false;
+    let localReading = false;
+    let localDone = false;
+    const errors: string[] = [];
+
+    const finish = (text: string, source: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stallTimer);
+      clearTimeout(totalTimer);
+      ocrLog(`OCR done via ${source} in ${((Date.now() - started) / 1000).toFixed(1)}s (${text.trim().length} chars)`);
+      resolve(text);
+    };
+    const fail = (source: string, error: unknown) => {
+      errors.push(`${source}: ${error instanceof Error ? error.message : String(error)}`);
+      ocrLog(`${source} failed: ${error instanceof Error ? error.message : String(error)}`);
+      if (source === "local") {
+        localFailed = true;
+        void terminateOcrWorker();
+        startRemote("local failed");
+      } else if (localFailed) {
+        giveUp();
+      } else if (localDone && weakLocal && weakLocal.trim()) {
+        finish(weakLocal, "local (weak)");
+      }
+    };
+    const giveUp = () => {
+      if (settled) return;
+      if (weakLocal && weakLocal.trim()) { settled = true; clearTimeout(stallTimer); clearTimeout(totalTimer); ocrLog("OCR: using weak local result"); resolve(weakLocal); return; }
+      settled = true;
+      clearTimeout(stallTimer);
+      clearTimeout(totalTimer);
+      reject(new OcrTimeoutError());
+    };
+    let remoteFailed = false;
+    let weakLocal: string | null = null;
+    const startRemote = (why: string) => {
+      if (remoteStarted || settled) return;
+      remoteStarted = true;
+      ocrLog(`server OCR: starting (${why})`);
+      onProgress?.({ status: "server ocr", progress: 0 });
+      void import("./ocrRemote").then(({ remoteOcr }) => remoteOcr(preparedBlob)).then(
+        (text) => finish(text, "server"),
+        (error) => { remoteFailed = true; fail("server", error); },
+      );
+    };
+
+    const stallTimer = setTimeout(() => {
+      if (!localReading) startRemote(`local engine not reading after ${LOCAL_STALL_MS / 1000}s`);
+    }, LOCAL_STALL_MS);
+    const totalTimer = setTimeout(() => {
+      ocrLog(`OCR: overall timeout ${timeoutMs / 1000}s. ${errors.join(" | ")}`);
+      void terminateOcrWorker();
+      giveUp();
+    }, timeoutMs);
+
+    if (!workersSupported()) {
+      localFailed = true;
+      startRemote("Web Workers unavailable");
+      return;
+    }
+    const deadline = Date.now() + timeoutMs;
+    void recognizeLocal(preparedBlob, (update) => {
+      if (/recognizing/.test(update.status)) localReading = true;
+      if (update.status && !/recognizing/.test(update.status)) ocrLog(`local engine: ${update.status} ${Math.round((update.progress || 0) * 100)}%`);
+      onProgress?.(update);
+    }, deadline).then(
+      (text) => {
+        // English-only local engine turns Arabic cards into Latin gibberish while keeping emails/phones,
+        // so "has contact details" is not enough: require real Latin words or Arabic letters too.
+        localDone = true;
+        const latinWords = (text.match(/[A-Za-z]{4,}/g) ?? []).length;
+        const weak = !text.trim() || !hasStructuredContact(text) || (latinWords < 3 && !ARABIC_RE_G.test(text));
+        if (!weak) { finish(text, "local"); return; }
+        // Weak local reading (e.g. an Arabic card read by the English model): cross-check on the server.
+        ocrLog(`local engine: weak result (${text.trim().length} chars), cross-checking with server OCR`);
+        weakLocal = text;
+        if (remoteFailed) { finish(text, "local (weak)"); return; }
+        startRemote("weak local result");
+        if (remoteFailed) finish(text, "local (weak)");
+      },
+      (error) => fail("local", error),
+    );
+  });
 }
 
-async function recognizeInner(blob: Blob, onProgress: ((update: OcrProgress) => void) | undefined, deadline: number) {
-  const worker = await getOcrWorker(onProgress);
-  const { prepareCardForOcr, rotateBlob, cropLower } = await import("./ocrPreprocess");
-  onProgress?.({ status: "preparing image", progress: 0 });
-  const prepared = await prepareCardForOcr(blob, 1600);
+async function recognizeLocal(preparedBlob: Blob, onProgress: ((update: OcrProgress) => void) | undefined, deadline: number) {
+  const { rotateBlob, cropLower } = await import("./ocrPreprocess");
+  const worker = await getOcrWorker(onProgress, "eng");
   let best = { text: "", value: -1, junk: true };
-  const first = await worker.recognize(prepared.blob);
+  const first = await worker.recognize(preparedBlob);
   const firstText = first.data.text ?? "";
   best = { text: firstText, value: score(firstText, first.data.confidence ?? 0), junk: isJunk(firstText, first.data.confidence ?? 0) };
-  // Sideways cards often produce garbage with a middling confidence: retry rotations unless the upright
-  // reading is clearly good (confident AND contains contact details).
   const uprightGood = hasStructuredContact(firstText) && (first.data.confidence ?? 0) >= 70;
-  // Rotation retries only when the upright reading is junk (sideways card), and only while time remains.
   if (!uprightGood) {
     for (const rotation of [90, 270, 180] as const) {
-      if (deadline - Date.now() < 4000) break;
-      const rotated = await rotateBlob(prepared.blob, rotation);
+      if (deadline - Date.now() < 6000) break;
+      const rotated = await rotateBlob(preparedBlob, rotation);
       const result = await worker.recognize(rotated);
       const text = result.data.text ?? "";
       const value = score(text, result.data.confidence ?? 0);
@@ -131,15 +246,27 @@ async function recognizeInner(blob: Blob, onProgress: ((update: OcrProgress) => 
     }
   }
   let text = best.text;
+  const arabicChars = (text.match(/[\u0600-\u06FF]/g) ?? []).length;
+  // Arabic model only when Arabic script is present but the English pass was weak.
+  if (arabicChars >= 8 && best.junk && deadline - Date.now() > 8000) {
+    try {
+      ocrLog("local engine: Arabic detected, second pass with ara");
+      const ara = await getOcrWorker(onProgress, "ara");
+      const result = await ara.recognize(preparedBlob);
+      const araText = result.data.text ?? "";
+      if (score(araText, result.data.confidence ?? 0) > best.value) text = araText;
+    } catch (error) {
+      ocrLog(`ara pass failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   if (!ADDRESS_LINE_RE.test(text) && deadline - Date.now() > 6000) {
     try {
-      const lower = await cropLower(prepared.blob, 0.66);
+      const lower = await cropLower(preparedBlob, 0.66);
       const result = await worker.recognize(lower);
       const extra = (result.data.text ?? "")
         .split("\n")
         .map((line) => line.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s*[|¦]\s*$/, "").trim())
         .map((line) => {
-          // An Arabic address line sometimes gets stray Latin fragments (e.g. "Spl ERY") from the mixed model: drop them.
           const arabic = (line.match(/[\u0600-\u06FF]/g) ?? []).length;
           const latin = (line.match(/[A-Za-zÀ-ÿ]/g) ?? []).length;
           if (arabic >= 6 && latin > 0 && latin < arabic) return line.replace(/[A-Za-zÀ-ÿĞğİıŞş]+/g, " ").replace(/\s{2,}/g, " ").replace(/\s+([,،.])/g, "$1").trim();
@@ -154,4 +281,5 @@ async function recognizeInner(blob: Blob, onProgress: ((update: OcrProgress) => 
   return text;
 }
 
+const ARABIC_RE_G = /[\u0600-\u06FF]/;
 const ADDRESS_LINE_RE = /(street|st\.|road|rd\.|avenue|ave\.|district|floor|building|bldg|p\.?o\.? box|zone|industrial|mah\.|mahalle|cad\.|cadde|sok\.|sokak|no[:.]?\s*\d|شارع|حي |مبنى|الدور|منطقة|عمارة|طريق|ميدان)/i;

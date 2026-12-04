@@ -33,7 +33,8 @@ function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: str
 
 function LanguageToggle({ compact = false }: { compact?: boolean }) {
   const { lang, setLang } = useI18n();
-  const { languages } = useProfile();
+  // All three languages are always offered so the manual toggle works on every page.
+  const languages: Lang[] = ["en", "ar", "tr"];
   return (
     <div className={`inline-flex rounded-full border border-gold-300/40 bg-white/5 p-0.5 ${compact ? "text-xs" : "text-sm"}`} role="group" aria-label="Language">
       {languages.map((code) => (

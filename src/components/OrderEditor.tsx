@@ -2,7 +2,7 @@ import { useI18n } from "../lib/i18n";
 import { officialCatalog } from "../data/catalog";
 import { emptySnapshot, type OrderLine, type Product } from "../lib/types";
 import { uid } from "../lib/db";
-import { Button, Field, SelectInput, TextInput } from "./ui";
+import { Button, Field, SelectInput, TextArea, TextInput } from "./ui";
 
 const currencies = ["USD", "EUR", "GBP", "EGP", "TRY"];
 
@@ -172,6 +172,9 @@ export function OrderEditor({
                 </div>
               </div>
             </div>
+            <Field label={t.specNotes}>
+              <TextArea rows={2} value={line.notes} onChange={(event) => update(line.id, { notes: event.target.value })} />
+            </Field>
             <details className="rounded-2xl bg-cream/70 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-crimson-800">{t.moreDetails}</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -199,9 +202,6 @@ export function OrderEditor({
                 </Field>
                 <Field label={t.period}>
                   <TextInput value={line.period} onChange={(event) => update(line.id, { period: event.target.value })} placeholder="Jan–Mar 2027" />
-                </Field>
-                <Field label={t.lineNotes}>
-                  <TextInput value={line.notes} onChange={(event) => update(line.id, { notes: event.target.value })} />
                 </Field>
               </div>
             </details>

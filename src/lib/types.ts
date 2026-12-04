@@ -90,6 +90,8 @@ export type Client = {
   clientType: ClientType;
   interest: Interest;
   notes: string;
+  /** "مواصفات العميل / Client requirements": multi-line free text. */
+  requirements?: string;
   followUpDate: string;
   cardFront: StoredBinary;
   cardBack: StoredBinary;

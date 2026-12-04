@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { Button, Field, TextInput } from "../components/ui";
+import { OcrDebugPanel } from "../components/OcrDebugPanel";
 import { exportBackup, importBackup } from "../lib/backup";
 import { db } from "../lib/db";
 import { downloadBlob, squareCrop } from "../lib/images";
@@ -143,6 +144,8 @@ export function SettingsPage() {
         <Field label={t.verifyKeyOs}><TextInput data-testid="key-opensanctions" dir="ltr" autoComplete="off" value={osKey} onChange={(event) => setOsKey(event.target.value)} /></Field>
         <p className="text-xs text-crimson-900/60">{t.verifyKeysHint}</p>
       </section>
+
+      <OcrDebugPanel />
 
       <Button onClick={() => void save()}>{t.saveSettings}</Button>
 

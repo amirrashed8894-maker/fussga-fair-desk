@@ -12,10 +12,13 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { ProfileProvider } from "./lib/profile";
 
+import { LanguageRouteDefault } from "./components/LanguageRouteDefault";
+
 export default function App() {
   return (
     <LanguageProvider>
       <ProfileProvider>
+      <LanguageRouteDefault />
       <Layout>
         <Routes>
           <Route path="/" element={<FairsPage />} />

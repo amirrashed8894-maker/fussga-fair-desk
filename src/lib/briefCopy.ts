@@ -10,6 +10,7 @@ export type BriefCopy = {
   companyCheck: string;
   sources: string;
   preferences: string;
+  requirements: string;
   product: string;
   variety: string;
   grade: string;
@@ -34,6 +35,7 @@ const levent: BriefCopy = {
   companyCheck: "Company check · Firma kontrolü",
   sources: "Sources · Kaynaklar",
   preferences: "Client preferences / notes · Müşteri tercihleri / notlar",
+  requirements: "Client requirements · متطلبات العميل",
   product: "Product · Ürün",
   variety: "Variety · Çeşit",
   grade: "Grade · Kalite",
@@ -58,6 +60,7 @@ const arabic: BriefCopy = {
   companyCheck: "فحص الشركة · Company check",
   sources: "المصادر · Sources",
   preferences: "تفضيلات العميل / ملاحظات · Client preferences / notes",
+  requirements: "مواصفات العميل · Client requirements",
   product: "المنتج · Product",
   variety: "الصنف · Variety",
   grade: "الجودة · Grade",
