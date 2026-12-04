@@ -18,13 +18,15 @@ function readPendingAndFallback(): PendingLike[] {
   let fallbackOrders: OrderLine[] = [];
   try { fallbackClients = readFallbackRows<Client>("clients"); } catch { /* ignore */ }
   try { fallbackOrders = readFallbackRows<OrderLine>("orders"); } catch { /* ignore */ }
-  const ids = new Set(pending.map((p) => p.client?.id));
+  // Build 19b: compare ids as strings (Dexie auto ids are numbers, older builds may have stored either).
+  const ids = new Set(pending.map((p) => String(p.client?.id)));
+  const cid = (c: Client) => String(c.id);
   const extra = fallbackClients
-    .filter((c) => c && typeof c.id === "string" && !ids.has(c.id))
-    .map((c) => ({ client: c, orders: fallbackOrders.filter((o) => o && o.clientId === c.id), queuedAt: c.updatedAt ?? 0 }) as PendingSave);
+    .filter((c) => c && c.id !== undefined && c.id !== null && !ids.has(cid(c)))
+    .map((c) => ({ client: c, orders: fallbackOrders.filter((o) => o && String(o.clientId) === cid(c)), queuedAt: c.updatedAt ?? 0 }) as PendingSave);
   let deleted = new Set<string>();
   try { deleted = readDeletedIds(); } catch { /* ignore */ }
-  return [...pending.filter((p) => p && p.client), ...extra].filter((p) => !deleted.has(p.client.id));
+  return [...pending.filter((p) => p && p.client), ...extra].filter((p) => !deleted.has(String(p.client.id)));
 }
 
 export function usePendingSaves() {
@@ -47,16 +49,19 @@ export function usePendingSaves() {
 
 export function mergePendingClients(stored: Client[] | undefined, pending: ReturnType<typeof readPending>, fairId?: string): Client[] {
   const map = new Map<string, Client>();
-  for (const c of stored ?? []) map.set(c.id, c);
+  // Build 19b: union by string id. Sources can only add or update (newer updatedAt wins), never remove.
+  for (const c of stored ?? []) if (c && c.id !== undefined && c.id !== null) map.set(String(c.id), c);
   for (const p of pending) {
-    const current = map.get(p.client.id);
+    if (!p?.client || p.client.id === undefined || p.client.id === null) continue;
+    const key = String(p.client.id);
+    const current = map.get(key);
     if (!current || (p.client.updatedAt ?? 0) >= (current.updatedAt ?? 0)) {
-      map.set(p.client.id, current && !p.client.cardFront && current.cardFront ? { ...p.client, cardFront: current.cardFront } : p.client);
+      map.set(key, current && !p.client.cardFront && current.cardFront ? { ...p.client, cardFront: current.cardFront } : p.client);
     }
   }
   let deleted = new Set<string>();
   try { deleted = readDeletedIds(); } catch { /* ignore */ }
-  const all = [...map.values()].filter((c) => !deleted.has(c.id));
+  const all = [...map.values()].filter((c) => !deleted.has(String(c.id)));
   return fairId ? all.filter((c) => c.fairId === fairId) : all;
 }
 

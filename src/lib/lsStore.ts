@@ -200,12 +200,18 @@ export async function persistFallbackStore(all = false): Promise<boolean> {
   for (const name of tables) {
     const table = db.table(name);
     let rows = (await table.toArray()) as Row[];
-    if (!restoredOk) {
-      // Build 19: the snapshot was never loaded into the in-memory DB (restore failed). Never let the
-      // in-memory copy replace it: merge, keeping snapshot rows the DB does not have.
+    {
+      // Build 19b: never let the DB copy replace the snapshot. Merge: keep snapshot rows the DB does not
+      // have (newer updatedAt wins), and never write an empty clients list over a non-empty snapshot.
       const keyPath = name === "settings" ? "key" : "id";
+      const snap = readTable(name);
+      const snapById = new Map(snap.map((r) => [String(r[keyPath]), r]));
+      rows = rows.map((r) => {
+        const other = snapById.get(String(r[keyPath]));
+        return other && Number(other.updatedAt ?? 0) > Number(r.updatedAt ?? 0) ? other : r;
+      });
       const inDb = new Set(rows.map((r) => String(r[keyPath])));
-      const keep = readTable(name).filter((r) => !inDb.has(String(r[keyPath])));
+      const keep = snap.filter((r) => !inDb.has(String(r[keyPath])));
       if (keep.length) rows = [...rows, ...keep];
     }
     if (name === "clients" || name === "orders") {
@@ -329,8 +335,10 @@ export async function migrateFallbackToIndexedDb(): Promise<number> {
  * Used so clients saved in fallback mode stay visible even if the native IndexedDB open hangs.
  */
 export function readFallbackRows<T = Record<string, unknown>>(table: "fairs" | "clients" | "orders" | "products" | "reports" | "settings"): T[] {
-  // Build 19: only skip the snapshot once it has really been restored into the in-memory DB.
-  if (fallbackActive() && restoredOk) return [];
+  // Build 19b: ALWAYS include the localStorage snapshot (and migrated backups). Skipping it once the
+  // snapshot was "restored" made every client vanish when the in-memory DB that Dexie reads from was a
+  // different (empty) instance than the one the snapshot was restored into. The snapshot can only add
+  // rows; deletions are applied separately through the tombstone list.
   try {
     return readSnapshotRows<T>(table);
   } catch {
@@ -355,26 +363,37 @@ export function readDeletedIds(): Set<string> {
   try {
     const raw = localStorage.getItem(DELETED_KEY);
     const list = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string") : []);
+    return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x)) : []);
   } catch {
     return new Set();
   }
 }
-export function markClientDeleted(clientId: string) {
-  if (!clientId) return;
+export function markClientDeleted(clientId: string | number) {
+  if (clientId === undefined || clientId === null || clientId === "") return;
   try {
     const ids = readDeletedIds();
-    ids.add(clientId);
+    ids.add(String(clientId));
     localStorage.setItem(DELETED_KEY, JSON.stringify([...ids].slice(-500)));
   } catch { /* ignore */ }
 }
 /** Remove a client (and its orders) from the localStorage fallback snapshot. */
-export function removeFromFallbackSnapshot(clientId: string) {
+export function removeFromFallbackSnapshot(clientId: string | number) {
   for (const table of ["clients", "orders"]) {
     try {
       const rows = readTable(table);
-      const kept = rows.filter((r) => (table === "clients" ? r.id : r.clientId) !== clientId);
+      const kept = rows.filter((r) => String(table === "clients" ? r.id : r.clientId) !== String(clientId));
       if (kept.length !== rows.length) localStorage.setItem(keyFor(table), JSON.stringify(kept));
+      // Build 19b: the snapshot is now always read together with the migrated backup copies, so remove there too.
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) ?? "";
+        if (!k.startsWith(MIGRATED_BACKUP_PREFIX) || !k.endsWith(`:${table}`)) continue;
+        try {
+          const b = JSON.parse(localStorage.getItem(k) ?? "[]");
+          if (!Array.isArray(b)) continue;
+          const bk = b.filter((r) => !(r && typeof r === "object") || String(table === "clients" ? r.id : r.clientId) !== String(clientId));
+          if (bk.length !== b.length) localStorage.setItem(k, JSON.stringify(bk));
+        } catch { /* ignore */ }
+      }
     } catch { /* ignore */ }
   }
 }
