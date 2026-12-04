@@ -1,0 +1,133 @@
+import { useLiveQuery } from "dexie-react-hooks";
+import { useEffect, useState } from "react";
+import { Button, Field, TextInput } from "../components/ui";
+import { exportBackup, importBackup } from "../lib/backup";
+import { db } from "../lib/db";
+import { downloadBlob, squareCrop } from "../lib/images";
+import { useI18n } from "../lib/i18n";
+import { defaultCompany, defaultTeam } from "../lib/seed";
+import type { CompanyProfile, TeamMember } from "../lib/types";
+
+export function SettingsPage() {
+  const { t } = useI18n();
+  const storedTeam = useLiveQuery(async () => (await db.settings.get("team"))?.value as TeamMember[] | undefined, []);
+  const storedCompany = useLiveQuery(async () => (await db.settings.get("company"))?.value as CompanyProfile | undefined, []);
+  const [team, setTeam] = useState<TeamMember[]>(defaultTeam);
+  const [company, setCompany] = useState<CompanyProfile>(defaultCompany);
+  const [includePdfs, setIncludePdfs] = useState(false);
+  const [message, setMessage] = useState("");
+  const [urls, setUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => { if (storedTeam) setTeam(storedTeam); }, [storedTeam]);
+  useEffect(() => { if (storedCompany) setCompany(storedCompany); }, [storedCompany]);
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    team.forEach((member) => { if (member.photo) next[member.id] = URL.createObjectURL(member.photo); });
+    setUrls(next);
+    return () => { Object.values(next).forEach((url) => URL.revokeObjectURL(url)); };
+  }, [team]);
+
+  async function save() {
+    await db.settings.bulkPut([
+      { key: "team", value: team },
+      { key: "company", value: company },
+    ]);
+    setMessage(t.settingsSaved);
+  }
+
+  async function onPhoto(id: TeamMember["id"], file: File | null) {
+    if (!file) return;
+    const photo = await squareCrop(file);
+    setTeam(team.map((member) => member.id === id ? { ...member, photo, photoSource: "upload" } : member));
+  }
+
+  async function backup() {
+    const data = await exportBackup(includePdfs);
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    downloadBlob(blob, `fussga-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    setMessage(t.backupDone);
+  }
+
+  async function restore(file: File | null) {
+    if (!file) return;
+    if (!confirm(t.restoreWarn)) return;
+    try {
+      await importBackup(JSON.parse(await file.text()));
+      setMessage(t.restoreDone);
+    } catch (error) {
+      console.error(error);
+      setMessage(t.invalidFile);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <h1 className="font-serif text-4xl text-crimson-800">{t.settings}</h1>
+      <p className="text-sm leading-6 text-crimson-900/70">{t.savedLocal}</p>
+      {message && <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm font-semibold text-crimson-900">{message}</p>}
+
+      <section className="space-y-4">
+        <h2 className="font-serif text-2xl">{t.team}</h2>
+        <p className="text-sm text-crimson-900/70">{t.titlesHint}</p>
+        <p className="text-sm text-crimson-900/70">{t.photoHint}</p>
+        {team.map((member) => (
+          <article key={member.id} className="rounded-3xl bg-white p-4">
+            <div className="flex items-center gap-4">
+              <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-gold-300 bg-crimson-800">
+                <img
+                  src={member.photoSource === "upload" && urls[member.id] ? urls[member.id] : `${import.meta.env.BASE_URL}team/${member.id}.jpg`}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div>
+                <p className="font-semibold">{member.nameEn}</p>
+                <label className="mt-2 inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-crimson-900/15 px-3 text-sm font-semibold">
+                  {t.changePhoto}
+                  <input type="file" accept="image/*" className="hidden" onChange={(event) => void onPhoto(member.id, event.target.files?.[0] ?? null)} />
+                </label>
+              </div>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <Field label={t.nameEn}><TextInput value={member.nameEn} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, nameEn: event.target.value } : row))} /></Field>
+              <Field label={t.nameAr}><TextInput value={member.nameAr} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, nameAr: event.target.value } : row))} /></Field>
+              <Field label={t.nameTr}><TextInput value={member.nameTr} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, nameTr: event.target.value } : row))} /></Field>
+              <Field label={`${t.jobTitle} EN`}><TextInput value={member.titleEn} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, titleEn: event.target.value } : row))} /></Field>
+              <Field label={`${t.jobTitle} AR`}><TextInput value={member.titleAr} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, titleAr: event.target.value } : row))} /></Field>
+              <Field label={`${t.jobTitle} TR`}><TextInput value={member.titleTr} onChange={(event) => setTeam(team.map((row) => row.id === member.id ? { ...row, titleTr: event.target.value } : row))} /></Field>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="grid gap-3 rounded-3xl bg-white p-4 sm:grid-cols-2">
+        <h2 className="font-serif text-2xl sm:col-span-2">{t.companyInfo}</h2>
+        <Field label={t.nameEn}><TextInput value={company.nameEn} onChange={(event) => setCompany({ ...company, nameEn: event.target.value })} /></Field>
+        <Field label={t.nameAr}><TextInput value={company.nameAr} onChange={(event) => setCompany({ ...company, nameAr: event.target.value })} /></Field>
+        <Field label={t.email}><TextInput value={company.email} onChange={(event) => setCompany({ ...company, email: event.target.value })} /></Field>
+        <Field label={t.website}><TextInput value={company.website} onChange={(event) => setCompany({ ...company, website: event.target.value })} /></Field>
+        <Field label={t.phoneEg}><TextInput value={company.phoneEg} onChange={(event) => setCompany({ ...company, phoneEg: event.target.value })} /></Field>
+        <Field label={t.phoneTr}><TextInput value={company.phoneTr} onChange={(event) => setCompany({ ...company, phoneTr: event.target.value })} /></Field>
+        <Field label={t.addressEn}><TextInput value={company.addressEn} onChange={(event) => setCompany({ ...company, addressEn: event.target.value })} /></Field>
+        <Field label={t.addressAr}><TextInput value={company.addressAr} onChange={(event) => setCompany({ ...company, addressAr: event.target.value })} /></Field>
+      </section>
+      <Button onClick={() => void save()}>{t.saveSettings}</Button>
+
+      <section className="space-y-3 rounded-3xl bg-white p-4">
+        <h2 className="font-serif text-2xl">{t.backup}</h2>
+        <p className="text-sm leading-6 text-crimson-900/70">{t.backupHint}</p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={includePdfs} onChange={(event) => setIncludePdfs(event.target.checked)} />
+          {t.includePdfs}
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => void backup()}>{t.backup}</Button>
+          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-crimson-900/15 bg-white px-4 text-sm font-semibold">
+            {t.restore}
+            <input type="file" accept="application/json" className="hidden" onChange={(event) => void restore(event.target.files?.[0] ?? null)} />
+          </label>
+        </div>
+      </section>
+    </div>
+  );
+}

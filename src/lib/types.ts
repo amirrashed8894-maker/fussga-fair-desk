@@ -1,0 +1,165 @@
+export type Lang = "en" | "ar";
+
+export type Named = { id: string; en: string; ar: string; tr: string };
+
+export type Category = "fresh" | "frozen";
+
+export type Product = {
+  id: string;
+  category: Category;
+  en: string;
+  ar: string;
+  tr: string;
+  varieties: Named[];
+  packings: Named[];
+  grades: Named[];
+  sizes: Named[];
+};
+
+export type Fair = {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  clientsTitleAr: string;
+  startDate: string;
+  endDate: string;
+  cityEn: string;
+  cityAr: string;
+  cityTr: string;
+  venueEn: string;
+  venueAr: string;
+  venueTr: string;
+  hall: string;
+  stand: string;
+  hours?: string;
+  website?: string;
+  key?: string;
+  createdAt: number;
+};
+
+export type ClientType = "" | "importer" | "wholesaler" | "retail" | "distributor";
+export type Interest = "" | "high" | "medium" | "low";
+export type QtyUnit = "" | "containers" | "pallets" | "cartons" | "tons";
+export type Incoterm = "" | "FOB" | "CFR" | "CIF";
+
+export type Client = {
+  id: string;
+  fairId: string;
+  fullName: string;
+  jobTitle: string;
+  company: string;
+  country: string;
+  city: string;
+  phone: string;
+  mobile: string;
+  whatsapp: string;
+  emails: string;
+  website: string;
+  address: string;
+  social: string;
+  clientType: ClientType;
+  interest: Interest;
+  notes: string;
+  followUpDate: string;
+  cardFront: Blob | null;
+  cardBack: Blob | null;
+  ocrText: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type OrderSnapshot = {
+  category: Category | "";
+  productEn: string;
+  productAr: string;
+  productTr: string;
+  varietyEn: string;
+  varietyAr: string;
+  varietyTr: string;
+  packingEn: string;
+  packingAr: string;
+  packingTr: string;
+  gradeEn: string;
+  gradeAr: string;
+  gradeTr: string;
+  sizes: { en: string; ar: string; tr: string }[];
+};
+
+export type OrderLine = {
+  id: string;
+  clientId: string;
+  fairId: string;
+  productId: string;
+  varietyId: string;
+  packingId: string;
+  gradeId: string;
+  sizeIds: string[];
+  quantity: string;
+  unit: QtyUnit;
+  price: string;
+  currency: string;
+  incoterm: Incoterm;
+  port: string;
+  period: string;
+  notes: string;
+  snapshot: OrderSnapshot;
+};
+
+export type ReportVariant = "levent" | "rana";
+
+export type ReportRecord = {
+  id: string;
+  fairId: string;
+  clientId: string;
+  variant: ReportVariant;
+  createdAt: number;
+  fileName: string;
+  clientName: string;
+  company: string;
+  pdf: Blob;
+};
+
+export type TeamId = "amir" | "levent" | "rana";
+
+export type TeamMember = {
+  id: TeamId;
+  nameEn: string;
+  nameAr: string;
+  nameTr: string;
+  titleEn: string;
+  titleAr: string;
+  titleTr: string;
+  photo: Blob | null;
+  /** upload = the owner chose this file. Anything else uses the bundled portrait. */
+  photoSource?: "upload" | "default";
+};
+
+export type CompanyProfile = {
+  nameEn: string;
+  nameAr: string;
+  email: string;
+  phoneEg: string;
+  phoneTr: string;
+  website: string;
+  addressEn: string;
+  addressAr: string;
+};
+
+export type SettingRow = { key: string; value: unknown };
+
+export const emptySnapshot = (): OrderSnapshot => ({
+  category: "",
+  productEn: "",
+  productAr: "",
+  productTr: "",
+  varietyEn: "",
+  varietyAr: "",
+  varietyTr: "",
+  packingEn: "",
+  packingAr: "",
+  packingTr: "",
+  gradeEn: "",
+  gradeAr: "",
+  gradeTr: "",
+  sizes: [],
+});

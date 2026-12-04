@@ -1,0 +1,42 @@
+{
+  "name": "tmp-8972b9febde0f5f9",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Offline fair desk for FUSSGA Agrofoods: clients, orders, and bilingual briefs.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 4317 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4317 --strictPort"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://origin.cursor.com/git/amir-rashed/tmp-8972b9febde0f5f9.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
+    "html-to-image": "^1.11.13",
+    "jspdf": "^4.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "autoprefixer": "^10.7.1",
+    "playwright": "^1.65.2",
+    "postcss": "^8.5.34",
+    "puppeteer-core": "^25.19.0",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

@@ -1,0 +1,52 @@
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { HashRouter } from "react-router-dom";
+import App from "./App";
+import { ensureSeed } from "./lib/seed";
+import "./index.css";
+
+function Boot() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    ensureSeed().finally(() => setReady(true));
+  }, []);
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-crimson-800 font-serif text-4xl text-gold-300">
+        FUSSGA
+      </div>
+    );
+  }
+  return (
+    <HashRouter>
+      <App />
+    </HashRouter>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <Boot />
+  </StrictMode>,
+);
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (sessionStorage.getItem("fussga-reloaded") === "1") return;
+    sessionStorage.setItem("fussga-reloaded", "1");
+    window.location.reload();
+  });
+  void import("virtual:pwa-register").then(({ registerSW }) => {
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_url, registration) {
+        if (!registration) return;
+        const refresh = () => { void registration.update(); };
+        refresh();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") refresh();
+        });
+      },
+    });
+  });
+}
