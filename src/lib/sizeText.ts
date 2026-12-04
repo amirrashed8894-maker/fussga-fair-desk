@@ -13,7 +13,8 @@ export function mmRangeText(min: string | undefined, max: string | undefined, va
   const lo = (min ?? "").trim();
   const hi = (max ?? "").trim();
   const unit = isArabicCopy(variant) ? "مم" : "mm";
-  if (lo && hi) return `${lo}–${hi} ${unit}`;
+  // Isolate the numeric range so it doesn't get reordered in RTL (Arabic) copies.
+  if (lo && hi) return `\u2066${lo}\u2013${hi}\u2069 ${unit}`;
   if (lo) return `${isArabicCopy(variant) ? "من" : "min"} ${lo} ${unit}`;
   if (hi) return `${isArabicCopy(variant) ? "حتى" : "max"} ${hi} ${unit}`;
   return "";

@@ -90,6 +90,8 @@ const units = {
   pallets: { en: "pallets", ar: "طبلية", tr: "palet" },
   cartons: { en: "cartons", ar: "كرتونة", tr: "koli" },
   tons: { en: "tons", ar: "طن", tr: "ton" },
+  container40: { en: "× 40' reefer container", ar: "حاوية 40 قدم مبردة", tr: "× 40' reefer konteyner" },
+  container20: { en: "× 20' container", ar: "حاوية 20 قدم", tr: "× 20' konteyner" },
 };
 
 export function reportCopy(variant: ReportVariant): Copy {

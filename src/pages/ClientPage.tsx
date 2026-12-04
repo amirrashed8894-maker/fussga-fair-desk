@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ReportModal } from "../components/ReportModal";
 import { Badge, Button, EmptyState } from "../components/ui";
 import { buildReportModel } from "../lib/buildReport";
@@ -25,6 +25,16 @@ export function ClientPage() {
   const [model, setModel] = useState<ReportModel | null>(null);
   const [busy, setBusy] = useState<ReportVariant | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
+  const location = useLocation();
+  const [justSaved, setJustSaved] = useState(Boolean((location.state as { saved?: boolean } | null)?.saved));
+
+  useEffect(() => {
+    if (!justSaved) return;
+    // Drop the state so a reload/back doesn't show the toast again.
+    window.history.replaceState({}, "");
+    const timer = window.setTimeout(() => setJustSaved(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [justSaved]);
 
   useEffect(() => {
     if (!client?.cardFront) {
@@ -71,6 +81,9 @@ export function ClientPage() {
     [t.jobTitle, client.jobTitle],
     [t.company, client.company],
     [t.country, client.country],
+    [t.destinationPort, client.destinationPort ?? ""],
+    [t.suppliersEgypt, (client.suppliersEgypt ?? []).join(" · ")],
+    [t.suppliersTurkey, (client.suppliersTurkey ?? []).join(" · ")],
     [t.city, client.city],
     [t.phone, client.phone],
     [t.mobile, client.mobile],
@@ -85,6 +98,11 @@ export function ClientPage() {
 
   return (
     <div className="space-y-4">
+      {justSaved && (
+        <div role="status" data-testid="saved-toast" className="flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+          <span aria-hidden>✓</span> {t.clientSavedToast}
+        </div>
+      )}
       <div className="rounded-3xl bg-white p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -127,10 +145,11 @@ export function ClientPage() {
         <div className="mt-3 space-y-2">
           {orders.map((order) => (
             <article key={order.id} className="rounded-2xl bg-cream p-3 text-sm">
-              <p className="font-semibold">{order.snapshot.productEn}{order.snapshot.productAr ? ` · ${order.snapshot.productAr}` : ""}</p>
-              <p className="text-crimson-900/70">{[order.snapshot.varietyEn, order.snapshot.packingEn, order.snapshot.gradeEn, order.snapshot.sizes.map((size) => size.en).join(", "), mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")].filter(Boolean).join(" · ")}</p>
-              <p>{[order.quantity, order.unit, order.price, order.currency, order.incoterm].filter(Boolean).join(" · ")}</p>
-              <p className="text-crimson-900/70">{[order.port, order.period].filter(Boolean).join(" · ")}</p>
+              <p className="font-semibold">{order.snapshot?.productEn}{order.snapshot?.productAr ? ` · ${order.snapshot?.productAr}` : ""}</p>
+              <p className="text-crimson-900/70">{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", "), mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")].filter(Boolean).join(" · ")}</p>
+              <p className="font-semibold">{[order.quantity, order.unit === "tons" ? t.unitTon : order.unit === "container40" || order.unit === "containers" ? t.unitC40 : order.unit === "container20" ? t.unitC20 : order.unit].filter(Boolean).join(" ")}</p>
+              {(order.price || order.period || order.notes) && <p className="text-crimson-900/70">{[order.price && `${order.price} ${order.currency} ${order.incoterm}`, order.period, order.notes].filter(Boolean).join(" · ")}</p>}
+              {order.port && <p className="text-crimson-900/70">{order.port}</p>}
             </article>
           ))}
         </div>

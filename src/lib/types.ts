@@ -57,7 +57,7 @@ export type DeepCheck = {
 
 export type ClientType = "" | "importer" | "wholesaler" | "retail" | "distributor";
 export type Interest = "" | "high" | "medium" | "low";
-export type QtyUnit = "" | "containers" | "pallets" | "cartons" | "tons";
+export type QtyUnit = "" | "containers" | "pallets" | "cartons" | "tons" | "container40" | "container20";
 export type Incoterm = "" | "FOB" | "CFR" | "CIF";
 
 export type Client = {
@@ -80,6 +80,11 @@ export type Client = {
   /** Profile that created this client (Levent EN/TR or Rana AR/EN). Older clients have none. */
   createdBy?: "levent" | "rana" | "amir";
   deepCheck?: DeepCheck;
+  /** Destination port, free text (client level). */
+  destinationPort?: string;
+  /** Current suppliers the client works with in Egypt / Turkey (chip entries). */
+  suppliersEgypt?: string[];
+  suppliersTurkey?: string[];
   clientType: ClientType;
   interest: Interest;
   notes: string;

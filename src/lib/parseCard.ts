@@ -151,6 +151,72 @@ const TITLE_WORDS = /(manager|director|owner|buyer|purchas|sales|ceo|cfo|coo|cto
 const COMPANY_WORDS = /(\b(ltd|llc|inc|gmbh|company|corp|trading|imports?|exports?|foods?|agro|group|holding|industries|san|tic|şti|a\.ş|limited)\b|l\.l\.c|s\.a\.e|\bco\.|ltd\.|şti\.|a\.ş\.|شركة|مؤسسة|للتجارة|للاستيراد|للتصدير|مصنع|محدودة|شركه)/i;
 const ADDRESS_WORDS = /(street|st\.|road|rd\.|avenue|ave\.|district|floor|building|bldg|p\.o|po box|box\b|zone|industrial|block|plaza|tower|mah\.|mahalle|cad\.|cadde|sok\.|sokak|no[:.]?\s*\d|kat\b|شارع|حي|مبنى|الدور|منطقة|عمارة|طريق|ميدان)/i;
 
+/**
+ * Expected total digits INCLUDING the country code, for international numbers.
+ * [dial code, min total digits, max total digits]
+ */
+const INTL_LENGTHS: [string, number, number][] = [
+  ["966", 12, 12], ["971", 12, 12], ["965", 11, 11], ["974", 11, 11], ["973", 11, 11], ["968", 11, 11],
+  ["962", 11, 12], ["961", 10, 11], ["964", 12, 13], ["20", 11, 12], ["90", 12, 12], ["49", 11, 14],
+  ["44", 12, 12], ["33", 11, 11], ["39", 11, 13], ["34", 11, 11], ["31", 11, 11], ["7", 11, 11],
+  ["86", 12, 13], ["91", 12, 12], ["1", 11, 11],
+];
+
+function dialForCountry(country: string): string {
+  return DIAL_CODES.find(([, name]) => name === country)?.[0] ?? "";
+}
+
+function intlLengthOk(digits: string): boolean {
+  const sorted = [...INTL_LENGTHS].sort((a, b) => b[0].length - a[0].length);
+  const row = sorted.find(([code]) => digits.startsWith(code));
+  if (!row) return digits.length >= 8 && digits.length <= 15;
+  return digits.length >= row[1] && digits.length <= row[2];
+}
+
+/** Junk from OCR noise: too few distinct digits (e.g. 888888880) or too short. */
+function isJunkNumber(digits: string): boolean {
+  if (digits.length < 7) return true;
+  const counts = new Map<string, number>();
+  for (const d of digits) counts.set(d, (counts.get(d) ?? 0) + 1);
+  if (counts.size <= 2) return true;
+  const top = Math.max(...counts.values());
+  return top / digits.length >= 0.7;
+}
+
+/**
+ * Normalise one extracted phone.
+ * - "4966…" where the "+" was misread as "4": drop the 4 and use "+".
+ * - numbers written with the country code but no "+": add "+".
+ * - junk (repeated digits / wrong length) → "".
+ * contextDial = dial code of the card's country (from address/city/website/email), used to disambiguate.
+ */
+function normalizePhone(value: string, contextDial: string): string {
+  const plus = value.startsWith("+");
+  let digits = value.replace(/\D/g, "");
+  if (plus) return isJunkNumber(digits) ? "" : `+${digits}`;
+  if (digits.startsWith("00")) digits = digits.slice(2);
+
+  const misreadCandidate = digits.startsWith("4") ? digits.slice(1) : "";
+  const misreadOk = Boolean(misreadCandidate) && countryFromDialCode(`+${misreadCandidate}`) !== "" && intlLengthOk(misreadCandidate);
+  const directOk = countryFromDialCode(`+${digits}`) !== "" && intlLengthOk(digits);
+
+  if (misreadOk && directOk) {
+    // Ambiguous (e.g. 4966… = Germany 49 or misread +966). Prefer the card's country.
+    if (contextDial && misreadCandidate.startsWith(contextDial) && !digits.startsWith(contextDial)) return `+${misreadCandidate}`;
+    if (contextDial && digits.startsWith(contextDial) && !misreadCandidate.startsWith(contextDial)) return `+${digits}`;
+    // No context: a leading "4" before a 3-digit Gulf/Arab code (966, 971, 965…) is almost always a misread "+".
+    if (/^4(96[0-9]|97[0-9])/.test(digits)) return `+${misreadCandidate}`;
+    return `+${digits}`;
+  }
+  if (misreadOk) return `+${misreadCandidate}`;
+  if (directOk) return `+${digits}`;
+
+  // National format: if we know the country and the number starts with 0, convert to international.
+  if (contextDial && digits.startsWith("0") && intlLengthOk(contextDial + digits.slice(1))) return `+${contextDial}${digits.slice(1)}`;
+  if (isJunkNumber(digits)) return "";
+  return digits;
+}
+
 type PhoneHit = { value: string; kind: "phone" | "mobile" | "whatsapp" };
 
 function cleanPhone(raw: string) {
@@ -319,7 +385,18 @@ export function parseCardText(raw: string): ParsedCard {
   }
 
   if (!country) {
-    for (const p of [...mobiles, ...phones, ...whatsapps]) {
+    const tld = /\.(sa|ae|eg|tr|de|kw|qa|bh|om|jo|lb)\b/i.exec(`${websites[0] ?? ""} ${emails.join(" ")}`);
+    const tldCountry: Record<string, string> = { sa: "Saudi Arabia", ae: "United Arab Emirates", eg: "Egypt", tr: "Türkiye", de: "Germany", kw: "Kuwait", qa: "Qatar", bh: "Bahrain", om: "Oman", jo: "Jordan", lb: "Lebanon" };
+    if (tld) country = tldCountry[tld[1].toLowerCase()] ?? "";
+  }
+  const contextDial = dialForCountry(country);
+  const fix = (list: string[]) => uniq(list.map((p) => normalizePhone(p, contextDial)).filter(Boolean));
+  const fixedPhones = fix(phones);
+  const fixedMobiles = fix(mobiles);
+  const fixedWhatsapps = fix(whatsapps);
+
+  if (!country) {
+    for (const p of [...fixedMobiles, ...fixedPhones, ...fixedWhatsapps]) {
       const c = countryFromDialCode(p);
       if (c) { country = c; break; }
     }
@@ -336,9 +413,9 @@ export function parseCardText(raw: string): ParsedCard {
     company: joinPair(latinCompany ?? companies[0], arabicCompany),
     country,
     city,
-    phone: uniq(phones).join(" · "),
-    mobile: uniq(mobiles).join(" · "),
-    whatsapp: uniq(whatsapps).join(" · "),
+    phone: fixedPhones.join(" · "),
+    mobile: fixedMobiles.join(" · "),
+    whatsapp: fixedWhatsapps.join(" · "),
     emails: emails.join(", "),
     website: websites[0] ?? "",
     address: uniq(addresses).join(", "),

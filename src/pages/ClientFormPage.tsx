@@ -1,13 +1,15 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { BarcodeScanner } from "../components/BarcodeScanner";
+import { BarcodeScanner, decodeBarcodeFromBlob } from "../components/BarcodeScanner";
+import { startRearCamera, stopStream, type CameraStart } from "../lib/camera";
 import { parseBarcodePayload } from "../lib/parseBarcode";
 import { readProfile, type ProfileId } from "../lib/profile";
 import { DeepCheckButton } from "../components/DeepCheckButton";
 import { resolveFair } from "../lib/fairs";
 import type { RiskColor } from "../lib/types";
 import { OrderEditor, withSnapshots } from "../components/OrderEditor";
+import { ChipInput } from "../components/ChipInput";
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
 import { useI18n } from "../lib/i18n";
@@ -64,11 +66,30 @@ export function ClientFormPage() {
   const creator: ProfileId | undefined = byParam === "levent" || byParam === "rana" || byParam === "amir" ? byParam : readProfile() ?? undefined;
   const [barcodeNote, setBarcodeNote] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
+  const cameraRequest = useRef<Promise<CameraStart> | null>(null);
+  function openScanner() {
+    // Start the camera request inside the tap gesture (required by iOS Safari).
+    cameraRequest.current = startRearCamera();
+    setScannerOpen(true);
+  }
+  function closeScanner() {
+    const pending = cameraRequest.current;
+    cameraRequest.current = null;
+    void pending?.then((result) => stopStream(result.stream));
+    setScannerOpen(false);
+  }
   const { lang } = useI18n();
 
 
+  async function onBarcodePhoto(file: File | null) {
+    if (!file) return;
+    const text = await decodeBarcodeFromBlob(file);
+    if (text) onBarcode(text);
+    else setBarcodeNote(t.barcodeNotFound);
+  }
+
   function onBarcode(raw: string) {
-    setScannerOpen(false);
+    closeScanner();
     const fields = parseBarcodePayload(raw);
     const hasFields = Object.values(fields).some((value) => (value ?? "").trim());
     setDraft((current) => ({ ...overlayDraft(current, fields as ParsedCard, "empty"), barcode: raw }));
@@ -161,18 +182,33 @@ export function ClientFormPage() {
   const deep = draft.deepCheck ?? { color: "" as RiskColor, notes: "", sources: "", date: "" };
   const setDeep = (patch: Partial<typeof deep>) => setDraft((current) => ({ ...current, deepCheck: { ...(current.deepCheck ?? { color: "", notes: "", sources: "", date: "" }), ...patch } }));
 
+  const [invalidIdentity, setInvalidIdentity] = useState(false);
+
+  function focusInvalid(el: HTMLElement | null) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => el.focus({ preventScroll: true }), 350);
+  }
+
   async function save() {
     if (!draft.fullName.trim() && !draft.company.trim()) {
       setError(t.needName);
+      setInvalidIdentity(true);
+      focusInvalid(
+        document.querySelector<HTMLInputElement>('input[data-identity="company"]') ??
+          document.querySelector<HTMLInputElement>('input[data-identity="name"]'),
+      );
       return;
     }
     if (saving) return;
     setSaving(true);
     setError("");
+    setInvalidIdentity(false);
     const now = Date.now();
     const id = clientId ?? uid();
     // iOS Safari cannot store Blobs in IndexedDB: persist card images as data: URL strings.
-    const [frontStored, backStored] = await Promise.all([toDataUrl(front), toDataUrl(back)]);
+    // Never let an image conversion failure block the save: keep the client's data, drop the image.
+    const [frontStored, backStored] = await Promise.all([toDataUrl(front).catch(() => null), toDataUrl(back).catch(() => null)]);
     const client: Client = {
       ...draft,
       id,
@@ -183,7 +219,13 @@ export function ClientFormPage() {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
-    const stored = withSnapshots(lines.map((line) => ({ ...line, clientId: id, fairId })), products ?? []);
+    let stored: OrderLine[] = [];
+    try {
+      stored = withSnapshots(lines.map((line) => ({ ...line, clientId: id, fairId })), products ?? []);
+    } catch (reason) {
+      console.error(reason);
+      stored = lines.filter((line) => line.productId || line.quantity || line.port || line.period).map((line) => ({ ...line, clientId: id, fairId }));
+    }
     try {
       await db.transaction("rw", db.clients, db.orders, async () => {
         await db.clients.put(client);
@@ -207,13 +249,13 @@ export function ClientFormPage() {
       }
     }
     setSaving(false);
-    navigate(`/fair/${fairId}/client/${id}`);
+    navigate(`/fair/${fairId}/client/${id}`, { state: { saved: true } });
   }
 
   if (!ready) return <p>{t.loading}</p>;
 
   return (
-    <form className="space-y-5 pb-24" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form noValidate className="space-y-5 pb-28" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <h1 className="font-serif text-4xl text-crimson-800">{clientId ? t.editClient : t.newClient}</h1>
       <section className="space-y-3 rounded-3xl bg-white p-4">
         <h2 className="font-serif text-2xl text-crimson-800">{t.businessCard}</h2>
@@ -239,7 +281,14 @@ export function ClientFormPage() {
       <section className="space-y-3 rounded-3xl bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-2xl text-crimson-800">{t.barcode}</h2>
-          <Button type="button" variant="gold" onClick={() => setScannerOpen(true)}>{t.scanBarcode}</Button>
+          <div className="flex flex-wrap gap-2">
+            {/* Primary: native camera capture, then decode the photo. */}
+            <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-gold-300 px-4 text-sm font-semibold text-crimson-950" data-testid="barcode-native">
+              {t.scanBarcode}
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { void onBarcodePhoto(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+            </label>
+            <Button type="button" variant="ghost" onClick={openScanner}>{t.liveScan}</Button>
+          </div>
         </div>
         <TextArea
           value={draft.barcode ?? ""}
@@ -253,7 +302,60 @@ export function ClientFormPage() {
         {barcodeNote && <p className="text-sm font-semibold text-crimson-800">{barcodeNote}</p>}
       </section>
 
-      <section className="space-y-3 rounded-3xl bg-white p-4">
+      <section className="grid gap-3 rounded-3xl bg-white p-4 sm:grid-cols-2">
+        <h2 className="font-serif text-2xl text-crimson-800 sm:col-span-2">{lang === "ar" ? "بيانات العميل" : lang === "tr" ? "Müşteri bilgileri" : "Client details"}</h2>
+<Field label={t.company}><TextInput data-identity="company" data-invalid={invalidIdentity || undefined} className={invalidIdentity ? "border-red-500 ring-2 ring-red-300" : ""} value={draft.company} onChange={(event) => { setInvalidIdentity(false); setDraft({ ...draft, company: event.target.value }); }} /></Field>
+<Field label={t.fullName}><TextInput data-identity="name" data-invalid={invalidIdentity || undefined} className={invalidIdentity ? "border-red-500 ring-2 ring-red-300" : ""} value={draft.fullName} onChange={(event) => { setInvalidIdentity(false); setDraft({ ...draft, fullName: event.target.value }); }} /></Field>
+<Field label={t.jobTitle}><TextInput value={draft.jobTitle} onChange={(event) => setDraft({ ...draft, jobTitle: event.target.value })} /></Field>
+<Field label={t.phone}><TextInput value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></Field>
+<Field label={t.mobile}><TextInput value={draft.mobile} onChange={(event) => setDraft({ ...draft, mobile: event.target.value })} /></Field>
+<Field label={t.whatsapp}><TextInput value={draft.whatsapp} onChange={(event) => setDraft({ ...draft, whatsapp: event.target.value })} /></Field>
+<Field label={t.emails}><TextInput value={draft.emails} onChange={(event) => setDraft({ ...draft, emails: event.target.value })} /></Field>
+<Field label={t.website}><TextInput value={draft.website} onChange={(event) => setDraft({ ...draft, website: event.target.value })} /></Field>
+<div className="sm:col-span-2"><Field label={t.address}><TextInput value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></Field></div>
+        <Field label={t.country}><TextInput value={draft.country} onChange={(event) => setDraft({ ...draft, country: event.target.value })} /></Field>
+        <Field label={t.destinationPort}><TextInput value={draft.destinationPort ?? ""} onChange={(event) => setDraft({ ...draft, destinationPort: event.target.value })} /></Field>
+        <div className="sm:col-span-2">
+          <Field label={t.suppliersEgypt}>
+            <ChipInput values={draft.suppliersEgypt ?? []} onChange={(values) => setDraft({ ...draft, suppliersEgypt: values })} placeholder={t.suppliersPlaceholder} addLabel={t.add} removeLabel={t.remove} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label={t.suppliersTurkey}>
+            <ChipInput values={draft.suppliersTurkey ?? []} onChange={(values) => setDraft({ ...draft, suppliersTurkey: values })} placeholder={t.suppliersPlaceholder} addLabel={t.add} removeLabel={t.remove} />
+          </Field>
+        </div>
+<div className="sm:col-span-2"><Field label={t.notes}><TextArea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></Field></div>
+      </section>
+
+      <OrderEditor products={products ?? []} lines={lines} onChange={setLines} fairId={fairId} clientId={clientId ?? "draft"} />
+
+      <details className="rounded-3xl bg-white p-4" data-testid="more-details">
+        <summary className="cursor-pointer font-serif text-2xl text-crimson-800">{t.moreDetails}</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+<Field label={t.clientType}>
+          <SelectInput value={draft.clientType} onChange={(event) => setDraft({ ...draft, clientType: event.target.value as ClientType })}>
+            <option value="">{t.select}</option>
+            <option value="importer">{t.importer}</option>
+            <option value="wholesaler">{t.wholesaler}</option>
+            <option value="retail">{t.retail}</option>
+            <option value="distributor">{t.distributor}</option>
+          </SelectInput>
+        </Field>
+<Field label={t.city}><TextInput value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} /></Field>
+<Field label={t.social}><TextInput value={draft.social} onChange={(event) => setDraft({ ...draft, social: event.target.value })} /></Field>
+<Field label={t.interest}>
+          <SelectInput value={draft.interest} onChange={(event) => setDraft({ ...draft, interest: event.target.value as Interest })}>
+            <option value="">{t.select}</option>
+            <option value="high">{t.hot}</option>
+            <option value="medium">{t.warm}</option>
+            <option value="low">{t.cold}</option>
+          </SelectInput>
+        </Field>
+<Field label={t.followUp}><TextInput type="date" value={draft.followUpDate} onChange={(event) => setDraft({ ...draft, followUpDate: event.target.value })} /></Field>
+        </div>
+        <div className="mt-4 space-y-3 border-t border-crimson-900/10 pt-4">
+          <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-2xl text-crimson-800">{t.deepCheckResult}</h2>
           <DeepCheckButton summary={deepSummary} card={front} />
@@ -271,45 +373,14 @@ export function ClientFormPage() {
           <Field label={t.deepCheckSources}><TextInput value={deep.sources} onChange={(event) => setDeep({ sources: event.target.value })} /></Field>
           <Field label={t.deepCheckNotes}><TextInput value={deep.notes} onChange={(event) => setDeep({ notes: event.target.value })} /></Field>
         </div>
-      </section>
+                </div>
+        </div>
+      </details>
 
-      <section className="grid gap-3 rounded-3xl bg-white p-4 sm:grid-cols-2">
-        <Field label={t.fullName}><TextInput value={draft.fullName} onChange={(event) => setDraft({ ...draft, fullName: event.target.value })} /></Field>
-        <Field label={t.jobTitle}><TextInput value={draft.jobTitle} onChange={(event) => setDraft({ ...draft, jobTitle: event.target.value })} /></Field>
-        <Field label={t.company}><TextInput value={draft.company} onChange={(event) => setDraft({ ...draft, company: event.target.value })} /></Field>
-        <Field label={t.clientType}>
-          <SelectInput value={draft.clientType} onChange={(event) => setDraft({ ...draft, clientType: event.target.value as ClientType })}>
-            <option value="">{t.select}</option>
-            <option value="importer">{t.importer}</option>
-            <option value="wholesaler">{t.wholesaler}</option>
-            <option value="retail">{t.retail}</option>
-            <option value="distributor">{t.distributor}</option>
-          </SelectInput>
-        </Field>
-        <Field label={t.country}><TextInput value={draft.country} onChange={(event) => setDraft({ ...draft, country: event.target.value })} /></Field>
-        <Field label={t.city}><TextInput value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} /></Field>
-        <Field label={t.phone}><TextInput value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></Field>
-        <Field label={t.mobile}><TextInput value={draft.mobile} onChange={(event) => setDraft({ ...draft, mobile: event.target.value })} /></Field>
-        <Field label={t.whatsapp}><TextInput value={draft.whatsapp} onChange={(event) => setDraft({ ...draft, whatsapp: event.target.value })} /></Field>
-        <Field label={t.emails}><TextInput value={draft.emails} onChange={(event) => setDraft({ ...draft, emails: event.target.value })} /></Field>
-        <Field label={t.website}><TextInput value={draft.website} onChange={(event) => setDraft({ ...draft, website: event.target.value })} /></Field>
-        <Field label={t.social}><TextInput value={draft.social} onChange={(event) => setDraft({ ...draft, social: event.target.value })} /></Field>
-        <div className="sm:col-span-2"><Field label={t.address}><TextInput value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></Field></div>
-        <Field label={t.interest}>
-          <SelectInput value={draft.interest} onChange={(event) => setDraft({ ...draft, interest: event.target.value as Interest })}>
-            <option value="">{t.select}</option>
-            <option value="high">{t.hot}</option>
-            <option value="medium">{t.warm}</option>
-            <option value="low">{t.cold}</option>
-          </SelectInput>
-        </Field>
-        <Field label={t.followUp}><TextInput type="date" value={draft.followUpDate} onChange={(event) => setDraft({ ...draft, followUpDate: event.target.value })} /></Field>
-        <div className="sm:col-span-2"><Field label={t.notes}><TextArea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></Field></div>
-      </section>
 
-      <OrderEditor products={products ?? []} lines={lines} onChange={setLines} fairId={fairId} clientId={clientId ?? "draft"} />
-
-      <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-20 lg:bottom-0 lg:right-72 border-t border-gold-400/40 bg-cream/95 px-4 py-3 backdrop-blur">
+      {/* Sits above the mobile bottom tab bar AND its raised centre "+" button (which sticks out ~1.5rem). */}
+      <div className="fixed inset-x-0 bottom-0 z-40 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:right-72 border-t border-gold-400/40 bg-cream/95 px-4 py-3 backdrop-blur" data-testid="save-bar">
+        {error && <p role="alert" className="mx-auto mb-2 max-w-3xl rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
         <div className="mx-auto flex max-w-3xl gap-2">
           <Button type="submit" className="flex-1">{t.saveClient}</Button>
           <Button type="button" variant="ghost" onClick={() => navigate(-1)}>{t.cancel}</Button>
@@ -339,9 +410,11 @@ export function ClientFormPage() {
           closeLabel={t.close}
           photoLabel={t.barcodePhoto}
           failed={t.cameraFailed}
+          denied={t.cameraDenied}
           notFound={t.barcodeNotFound}
           scanning={t.barcodeScanning}
-          onClose={() => setScannerOpen(false)}
+          cameraRequest={cameraRequest.current}
+          onClose={closeScanner}
           onResult={onBarcode}
         />
       )}
@@ -367,10 +440,14 @@ function CardSlot({
         {url ? <img src={url} alt="" className="max-h-full max-w-full object-contain" /> : <span className="text-sm text-crimson-900/40">{empty}</span>}
       </div>
       <div className="flex gap-2">
-        <Button type="button" variant="ghost" className="flex-1" onClick={onCamera}>{cameraLabel}</Button>
+        {/* Native camera capture: opens the iOS camera directly and reliably (live preview modal is unreliable on iOS Chrome). */}
+        <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl bg-crimson-800 px-3 text-sm font-semibold text-gold-100" data-testid="card-camera-native">
+          {cameraLabel}
+          <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { onFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+        </label>
         <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border border-crimson-900/15 bg-white px-3 text-sm font-semibold">
           {uploadLabel}
-          <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
+          <input type="file" accept="image/*" className="hidden" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
         </label>
       </div>
     </div>

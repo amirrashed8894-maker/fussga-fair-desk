@@ -2,14 +2,14 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   formatFairRange,
   labelValue,
-  orderChunks,
   pair,
   personName,
   personTitle,
   reportCopy,
   type ReportModel,
 } from "../lib/report";
-import { isArabicCopy, type OrderLine } from "../lib/types";
+import { emptySnapshot, isArabicCopy, type OrderLine } from "../lib/types";
+import { briefCopy } from "../lib/briefCopy";
 import { orderSizesText } from "../lib/sizeText";
 
 const ink = "#3C1520";
@@ -74,65 +74,30 @@ function Sheet({ children, dir }: { children: ReactNode; dir: "ltr" | "rtl" }) {
 }
 
 function rosterFor(model: ReportModel) {
-  return (model.variant === "rana" ? ["rana"] : model.variant === "amir" ? ["amir"] : ["levent", "amir"])
+  // Each copy shows only its owner's photo (Levent copy: Levent only; the title still says "with Amir Rashed").
+  return [model.variant]
     .map((id) => model.team.find((person) => person.id === id))
     .filter((person) => person != null);
 }
 
-/**
- * Bottom band on every page: the photo(s) of the person who prepared the copy at the physical
- * bottom-left (Levent copy: Levent + Amir, Rana copy: Rana), and the faint Al-Rashed logo
- * at the bottom centre. Laid out left-to-right regardless of the page direction.
- */
+/** Signature band: preparer photo(s) bottom-left with a signature line, faint Al-Rashed logo bottom-centre. */
 function SignatureBand({ model }: { model: ReportModel }) {
   const roster = rosterFor(model);
+  const copy = briefCopy(model.variant);
   return (
-    <div
-      dir="ltr"
-      style={{
-        position: "relative",
-        height: "27mm",
-        background: "#fff",
-        borderTop: `0.3mm solid ${line}`,
-        boxSizing: "border-box",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          left: "50%",
-          top: "50%",
-          transform: "translate(-50%, -50%)",
-          opacity: 0.2,
-          height: "23mm",
-          display: "flex",
-          alignItems: "center",
-        }}
-      >
-        <img
-          src={`${import.meta.env.BASE_URL}brand/alrashed-logo.png`}
-          alt="Al-Rashed"
-          style={{ height: "23mm", width: "auto", display: "block" }}
-        />
+    <div dir="ltr" style={{ position: "relative", height: "30mm", background: "#fff", borderTop: `0.2mm solid ${line}`, boxSizing: "border-box" }}>
+      <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", opacity: 0.16, height: "24mm", display: "flex", alignItems: "center" }}>
+        <img src={`${import.meta.env.BASE_URL}brand/alrashed-logo.png`} alt="Al-Rashed" style={{ height: "24mm", width: "auto", display: "block" }} />
       </div>
-      <div
-        style={{
-          position: "absolute",
-          left: "8mm",
-          top: "50%",
-          transform: "translateY(-50%)",
-          display: "flex",
-          gap: "4mm",
-          alignItems: "flex-start",
-        }}
-      >
+      <div style={{ position: "absolute", left: "10mm", top: "3mm", display: "flex", gap: "8mm", alignItems: "flex-start" }}>
         {roster.map((person) => {
           const name = personName(model.variant, person);
           const initials = person.nameEn.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
           return (
-            <div key={person.id} style={{ textAlign: "center", width: "24mm" }}>
-              <Portrait src={person.photoUrl} initials={initials} size="17mm" />
-              <div style={{ marginTop: "1mm", fontSize: "8px", fontWeight: 700, color: ink, lineHeight: 1.2 }}>{name.primary}</div>
+            <div key={person.id} style={{ textAlign: "center", width: "30mm" }}>
+              <Portrait src={person.photoUrl} initials={initials} size="15mm" />
+              <div style={{ marginTop: "1.2mm", borderTop: `0.25mm solid ${ink}`, paddingTop: "0.8mm", fontSize: "8px", fontWeight: 700, color: ink, lineHeight: 1.2 }}>{name.primary}</div>
+              <div style={{ fontSize: "6.5px", color: "#8A6070", letterSpacing: "0.06em" }}>{copy.signature}</div>
             </div>
           );
         })}
@@ -143,73 +108,54 @@ function SignatureBand({ model }: { model: ReportModel }) {
 
 function Footer({ model, page, pages }: { model: ReportModel; page: number; pages: number }) {
   const copy = reportCopy(model.variant);
-  const city = isArabicCopy(model.variant) ? model.fair.cityAr || model.fair.cityEn : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
   return (
     <div style={{ marginTop: "auto" }}>
       <SignatureBand model={model} />
-      <footer style={{ background: deep, color: "#F6E3B0", padding: "3.5mm 10mm", display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "8.5px", lineHeight: 1.45 }}>
-        <div>
-          <div style={{ fontWeight: 700 }}>{isArabicCopy(model.variant) ? model.company.nameAr : model.company.nameEn}</div>
-          <div dir="ltr">{model.company.email} · {model.company.website.replace(/^https?:\/\//, "")}</div>
-          <div dir="ltr">EG {model.company.phoneEg} · TR {model.company.phoneTr}</div>
-        </div>
-        <div style={{ textAlign: model.dir === "rtl" ? "left" : "right" }}>
-          <div>{copy.hall} {model.fair.hall} · {copy.stand} {model.fair.stand} · {city}</div>
-          <div>{copy.confidential}</div>
-          <div>{copy.page} {page} / {pages}</div>
-        </div>
+      <footer dir={model.dir} style={{ borderTop: `0.5mm solid ${goldDeep}`, background: "#fff", color: "#5C3A45", padding: "2mm 10mm 2.5mm", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", fontSize: "7.5px", lineHeight: 1.4 }}>
+        <div style={{ fontWeight: 700, color: crimson }}>{isArabicCopy(model.variant) ? model.company.nameAr : model.company.nameEn}</div>
+        <div dir="ltr">{model.company.email} · {model.company.website.replace(/^https?:\/\//, "")}</div>
+        <div dir="ltr">EG {model.company.phoneEg} · TR {model.company.phoneTr}</div>
+        <div>{copy.confidential}</div>
+        <div style={{ fontWeight: 700 }}>{copy.page} {page} / {pages}</div>
       </footer>
     </div>
   );
 }
 
+/** Clean white header: logo left, fair details + small flags right, thin gold rule. Physical left/right. */
 function Header({ model, slim = false }: { model: ReportModel; slim?: boolean }) {
   const copy = reportCopy(model.variant);
-  const fairName = isArabicCopy(model.variant)
-    ? model.fair.clientsTitleAr || model.fair.nameAr
-    : model.fair.nameEn;
-  const fairSub = isArabicCopy(model.variant) ? model.fair.nameEn : model.fair.nameAr;
-  const venue = isArabicCopy(model.variant) ? model.fair.venueAr : model.variant === "levent" ? model.fair.venueTr || model.fair.venueEn : model.fair.venueEn;
-  const city = isArabicCopy(model.variant) ? model.fair.cityAr : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
+  const b = briefCopy(model.variant);
+  const ar = isArabicCopy(model.variant);
+  const fairPrimary = ar ? model.fair.clientsTitleAr || model.fair.nameAr : model.fair.nameEn;
+  const fairSecondary = ar ? model.fair.nameEn : model.fair.nameAr;
+  const venue = ar ? model.fair.venueAr : model.variant === "levent" ? model.fair.venueTr || model.fair.venueEn : model.fair.venueEn;
+  const city = ar ? model.fair.cityAr : model.variant === "levent" ? model.fair.cityTr || model.fair.cityEn : model.fair.cityEn;
   return (
-    <header style={{ background: "linear-gradient(165deg, #A51E38 0%, #7A1730 48%, #4C0E1C 100%)", color: "white", padding: slim ? "5mm 10mm" : "8mm 10mm 6mm" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "flex-start" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2mm" }}>
-          <LogoLockup />
-          <StaticFlags slim={slim} />
+    <header dir="ltr" style={{ padding: slim ? "5mm 10mm 0" : "7mm 10mm 0", background: "#fff" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8mm" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "4mm" }}>
+          <img src={`${import.meta.env.BASE_URL}brand/fussga-logo.png`} alt="FUSSGA Agrofoods" style={{ height: slim ? "13mm" : "17mm", width: "auto", display: "block" }} />
         </div>
-        <div style={{ textAlign: model.dir === "rtl" ? "left" : "right", maxWidth: "92mm" }}>
-          <div style={{ fontFamily: serif, fontSize: slim ? "16px" : "20px", lineHeight: 1.15, color: gold }}>{fairName}</div>
-          <div style={{ fontSize: "10px", color: "#F6E3B0", marginTop: "2px" }}>{fairSub}</div>
-          <div style={{ fontSize: "10px", marginTop: "3px" }}>
-            <span dir="ltr">{formatFairRange(model.fair, model.variant)}</span>
-            {" · "}
-            <span>{city}</span>
+        <div dir={model.dir} style={{ textAlign: model.dir === "rtl" ? "left" : "right", display: "flex", flexDirection: "column", alignItems: model.dir === "rtl" ? "flex-start" : "flex-end", gap: "0.6mm" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "3mm", flexDirection: model.dir === "rtl" ? "row-reverse" : "row" }}>
+            <div style={{ fontFamily: serif, fontSize: slim ? "15px" : "19px", fontWeight: 700, color: crimson, lineHeight: 1.1 }}>{fairPrimary}</div>
+            <StaticFlags slim />
           </div>
-          {!slim && <div style={{ fontSize: "9px", color: "#F6E3B0" }}>{venue}</div>}
+          {fairSecondary && fairSecondary !== fairPrimary && <div style={{ fontSize: "8.5px", color: "#8A6070" }}>{fairSecondary}</div>}
+          <div style={{ fontSize: "8.5px", color: ink }}>
+            <span dir="ltr">{formatFairRange(model.fair, model.variant)}</span>
+            {city ? ` · ${city}` : ""}
+          </div>
+          <div style={{ fontSize: "8.5px", color: ink }}>
+            {[venue, model.fair.hall ? `${copy.hall} ${model.fair.hall}` : "", model.fair.stand ? `${copy.stand} ${model.fair.stand}` : ""].filter(Boolean).join(" · ")}
+          </div>
+          <div style={{ display: "none" }}>{b.title}</div>
         </div>
       </div>
-      <div style={{ height: "1px", background: goldDeep, margin: "4mm 0 3mm" }} />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "8px" }}>
-        <div>
-          <div style={{ fontSize: "13px", fontWeight: 700 }}>{copy.kicker}</div>
-          <div style={{ fontSize: "11px", color: gold }}>{copy.kicker2}</div>
-        </div>
-        <div style={{ display: "flex", gap: "6px" }}>
-          {model.fair.hall ? <Pill label={copy.hall} value={model.fair.hall} /> : null}
-          {model.fair.stand ? <Pill label={copy.stand} value={model.fair.stand} /> : null}
-        </div>
-      </div>
+      <div style={{ height: "0.6mm", background: goldDeep, marginTop: slim ? "2.5mm" : "3.5mm" }} />
+      <div style={{ height: "0.2mm", background: goldDeep, marginTop: "0.5mm", opacity: 0.6 }} />
     </header>
-  );
-}
-
-function Pill({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ border: `1px solid ${gold}`, borderRadius: "8px", minWidth: "22mm", textAlign: "center", padding: "1.5mm 2mm" }}>
-      <div style={{ fontSize: "8px", letterSpacing: "0.14em", color: gold }}>{label}</div>
-      <div dir="ltr" style={{ fontFamily: serif, fontSize: "16px", lineHeight: 1, color: "white" }}>{value}</div>
-    </div>
   );
 }
 
@@ -222,8 +168,8 @@ function Portrait({ src, initials, size = "24mm" }: { src: string | null; initia
         width: size,
         height: size,
         borderRadius: "50%",
-        border: `0.7mm solid ${gold}`,
-        background: deep,
+        border: `0.5mm solid ${goldDeep}`,
+        background: "#fff",
         backgroundImage: src ? `url("${src}")` : undefined,
         backgroundSize: "cover",
         backgroundPosition: "center",
@@ -232,9 +178,9 @@ function Portrait({ src, initials, size = "24mm" }: { src: string | null; initia
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: gold,
+        color: crimson,
         fontFamily: serif,
-        fontSize: "16px",
+        fontSize: "14px",
       }}
     >
       {src ? null : initials}
@@ -242,63 +188,144 @@ function Portrait({ src, initials, size = "24mm" }: { src: string | null; initia
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
-  if (!value.trim()) return null;
+/** Split a bilingual label "الاسم · Name" into its two languages so each gets its own line. */
+function labelLines(label: string) {
+  return label.split(/\s+·\s+/).map((s) => s.trim()).filter(Boolean);
+}
+
+function LabelStack({ label, align = "start" }: { label: string; align?: "start" | "center" }) {
+  const parts = labelLines(label);
+  return (
+    <div style={{ textAlign: align, lineHeight: 1.25 }}>
+      <div style={{ fontSize: "8px", fontWeight: 700, color: crimson }}>{parts[0]}</div>
+      {parts[1] && <div style={{ fontSize: "7px", color: "#8A6070" }}>{parts[1]}</div>}
+    </div>
+  );
+}
+
+function SectionTitle({ label }: { label: string }) {
+  const parts = labelLines(label);
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", gap: "2.5mm", borderBottom: `0.3mm solid ${goldDeep}`, paddingBottom: "1mm", marginBottom: "2.5mm" }}>
+      <span style={{ fontSize: "11.5px", fontWeight: 700, color: crimson }}>{parts[0]}</span>
+      {parts[1] && <span style={{ fontSize: "8.5px", color: "#8A6070" }}>{parts[1]}</span>}
+    </div>
+  );
+}
+
+function Value({ value, size = "10px" }: { value: string; size?: string }) {
   const ltr = !/[\u0600-\u06FF]/.test(value);
+  return <span dir={ltr ? "ltr" : "auto"} style={{ unicodeBidi: "isolate", fontSize: size, whiteSpace: "pre-wrap" }}>{value || "—"}</span>;
+}
+
+type InfoRow = { label: string; value: string; span?: boolean };
+
+function InfoTable({ rows }: { rows: InfoRow[] }) {
+  const visible = rows.filter((r) => r.value && r.value.trim());
+  const cells: (InfoRow | null)[] = [];
+  for (const row of visible) {
+    if (row.span) {
+      if (cells.length % 2 === 1) cells.push(null);
+      cells.push(row, null);
+    } else cells.push(row);
+  }
+  const pairs: (InfoRow | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 2) pairs.push([cells[i] ?? null, cells[i + 1] ?? null]);
+  const labelStyle: CSSProperties = { width: "24mm", background: cream, border: `0.2mm solid ${line}`, padding: "1.4mm 2mm", verticalAlign: "top" };
+  const valueStyle: CSSProperties = { border: `0.2mm solid ${line}`, padding: "1.4mm 2mm", verticalAlign: "top", fontWeight: 600 };
   return (
-    <div style={{ breakInside: "avoid" }}>
-      <div style={{ fontSize: "8px", letterSpacing: "0.04em", color: "#8A6070", fontWeight: 700 }}>{label}</div>
-      <div dir={ltr ? "ltr" : "auto"} style={{ fontSize: "11.5px", lineHeight: 1.35, fontWeight: 600, unicodeBidi: "isolate" }}>{value}</div>
-    </div>
+    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <tbody>
+        {pairs.map((pairRows, i) => (
+          <tr key={i}>
+            {pairRows.map((row, j) => {
+              if (!row) return null;
+              const span = row.span || (j === 0 && !pairRows[1]);
+              return [
+                <td key={`l${j}`} style={labelStyle}><LabelStack label={row.label} /></td>,
+                <td key={`v${j}`} colSpan={span ? 3 : 1} style={valueStyle}><Value value={row.value} size="10.5px" /></td>,
+              ];
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-function TriName({ en, ar, tr, variant }: { en: string; ar: string; tr: string; variant: ReportModel["variant"] }) {
+function barcodeKind(raw: string) {
+  const t = raw.trim();
+  if (/^BEGIN:VCARD/i.test(t)) return "vCard";
+  if (/^MECARD:/i.test(t)) return "MECARD";
+  if (/^https?:\/\//i.test(t)) return "URL";
+  if (/^mailto:/i.test(t)) return "email";
+  if (/^(tel|sms):/i.test(t)) return "phone";
+  return "ID";
+}
+
+function TriStack({ en, ar, tr, variant, bold = false }: { en: string; ar: string; tr: string; variant: ReportModel["variant"]; bold?: boolean }) {
   const names = pair(variant, en, ar, tr);
+  if (!names.primary && !names.secondary) return <span>—</span>;
   return (
-    <div>
-      <div style={{ fontWeight: 700 }}>{names.primary || "—"}</div>
-      {names.secondary && <div style={{ color: "#6E4A56", fontSize: "8.5px" }}>{names.secondary}</div>}
+    <div style={{ lineHeight: 1.3 }}>
+      <div style={{ fontWeight: bold ? 700 : 500 }}>{names.primary}</div>
+      {names.secondary && <div style={{ color: "#6E4A56", fontSize: "7.5px" }}>{names.secondary}</div>}
     </div>
   );
 }
 
-function OrderTable({ model, rows }: { model: ReportModel; rows: OrderLine[] }) {
-  const copy = reportCopy(model.variant);
-  const headers = [copy.product, copy.packing, copy.grade, copy.sizes, copy.qty, copy.price, copy.ship];
+const th: CSSProperties = { background: crimson, color: "#F8E7B8", padding: "1.6mm 1.2mm", fontWeight: 700, border: `0.2mm solid ${crimson}`, verticalAlign: "middle", textAlign: "start" };
+const cell: CSSProperties = { border: `0.2mm solid ${line}`, padding: "1.6mm 1.2mm", verticalAlign: "top", lineHeight: 1.3 };
+
+function OrderTable({ model, rows, startIndex }: { model: ReportModel; rows: OrderLine[]; startIndex: number }) {
+  const b = briefCopy(model.variant);
+  const headers: { label: string; width: string }[] = [
+    { label: "#", width: "8mm" },
+    { label: b.product, width: "auto" },
+    { label: b.size, width: "30mm" },
+    { label: b.packing, width: "34mm" },
+    { label: b.grade, width: "26mm" },
+    { label: b.qty, width: "30mm" },
+  ];
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "9px", marginTop: "3mm" }}>
+    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "9px", tableLayout: "fixed" }}>
+      <colgroup>{headers.map((h, i) => <col key={i} style={{ width: h.width }} />)}</colgroup>
       <thead>
         <tr>
-          {headers.map((header) => (
-            <th key={header} style={{ background: crimson, color: gold, textAlign: "start", padding: "2mm 1.6mm", fontWeight: 700, border: `0.2mm solid ${deep}` }}>{header}</th>
+          {headers.map((h, i) => (
+            <th key={i} style={th}>{h.label === "#" ? "#" : <HeaderStack label={h.label} />}</th>
           ))}
         </tr>
       </thead>
       <tbody>
+        {rows.length === 0 && (
+          <tr><td colSpan={headers.length} style={{ ...cell, textAlign: "center", color: "#8A6070", padding: "4mm" }}>{reportCopy(model.variant).noOrders}</td></tr>
+        )}
         {rows.map((order, index) => {
-          const snap = order.snapshot;
+          const snap = order.snapshot ?? emptySnapshot();
           const qty = [order.quantity, labelValue(model.variant, "unit", order.unit)].filter(Boolean).join(" ");
-          const price = [order.price, order.currency, order.incoterm].filter(Boolean).join(" ");
-          const ship = [order.port, order.period].filter(Boolean).join(" · ");
           const sizes = orderSizesText(order, model.variant);
+          // Optional extras (only if filled in "More details"): one discreet line under the product.
+          const variety = model.variant === "levent" ? snap.varietyEn : snap.varietyAr || snap.varietyEn;
+          const extras = [
+            variety,
+            [order.price, order.price ? order.currency : ""].filter(Boolean).join(" "),
+            order.incoterm,
+            order.port,
+            order.period,
+            order.notes,
+          ].filter((v) => v && v.trim()).join(" · ");
           return (
             <tr key={order.id} style={{ background: index % 2 ? cream : "white" }}>
+              <td style={{ ...cell, textAlign: "center", fontWeight: 700 }}>{startIndex + index + 1}</td>
               <td style={cell}>
-                <TriName variant={model.variant} en={snap.productEn} ar={snap.productAr} tr={snap.productTr} />
-                {(snap.varietyEn || snap.varietyAr) && (
-                  <div style={{ marginTop: "1px" }}>
-                    <TriName variant={model.variant} en={snap.varietyEn} ar={snap.varietyAr} tr={snap.varietyTr} />
-                  </div>
-                )}
-                {order.notes && <div style={{ marginTop: "1px", color: "#6E4A56" }}>{order.notes}</div>}
+                <TriStack variant={model.variant} bold en={snap.productEn || "—"} ar={snap.productAr} tr={snap.productTr} />
+                {extras && <div style={{ marginTop: "0.8mm", color: "#6E4A56", fontSize: "7.5px" }}>{extras}</div>}
               </td>
-              <td style={cell}><TriName variant={model.variant} en={snap.packingEn} ar={snap.packingAr} tr={snap.packingTr} /></td>
-              <td style={cell}><TriName variant={model.variant} en={snap.gradeEn} ar={snap.gradeAr} tr={snap.gradeTr} /></td>
-              <td style={cell}>{sizes || "—"}</td>
-              <td style={cell}>{qty || "—"}</td>
-              <td style={cell}>{price || "—"}</td>
-              <td style={cell}>{ship || "—"}</td>
+              <td style={cell} dir="ltr">{sizes || "—"}</td>
+              <td style={cell}><TriStack variant={model.variant} en={snap.packingEn} ar={snap.packingAr} tr={snap.packingTr} /></td>
+              <td style={cell}><TriStack variant={model.variant} en={snap.gradeEn} ar={snap.gradeAr} tr={snap.gradeTr} /></td>
+              <td style={{ ...cell, fontWeight: 700 }}>{qty || "—"}</td>
             </tr>
           );
         })}
@@ -307,82 +334,152 @@ function OrderTable({ model, rows }: { model: ReportModel; rows: OrderLine[] }) 
   );
 }
 
-const cell: CSSProperties = {
-  border: `0.2mm solid ${line}`,
-  padding: "1.6mm",
-  verticalAlign: "top",
-  lineHeight: 1.3,
-};
+function HeaderStack({ label }: { label: string }) {
+  const parts = labelLines(label);
+  return (
+    <div style={{ lineHeight: 1.25 }}>
+      <div style={{ fontSize: "8px" }}>{parts[0]}</div>
+      {parts[1] && <div style={{ fontSize: "7px", color: gold, fontWeight: 500 }}>{parts[1]}</div>}
+    </div>
+  );
+}
+
+function formatDate(ts: number, variant: ReportModel["variant"]) {
+  const d = new Date(ts || Date.now());
+  const locale = isArabicCopy(variant) ? "ar-EG-u-nu-latn" : variant === "levent" ? "en-GB" : "en-GB";
+  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(d);
+}
+
+function shortId(id: string) {
+  return (id || "").replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+function CompanyCheck({ model }: { model: ReportModel }) {
+  const client = model.client;
+  const copy = reportCopy(model.variant);
+  const b = briefCopy(model.variant);
+  const dc = client.deepCheck;
+  if (!dc || !(dc.color || dc.notes || dc.sources)) return null;
+  const color = dc.color === "green" ? "#2E9E5B" : dc.color === "yellow" ? "#E0A800" : dc.color === "red" ? "#C62828" : "#BDBDBD";
+  const label = dc.color === "green" ? copy.riskGreen : dc.color === "yellow" ? copy.riskYellow : dc.color === "red" ? copy.riskRed : copy.riskNone;
+  return (
+    <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "2mm 3mm", display: "flex", gap: "3mm", alignItems: "flex-start" }}>
+      <div style={{ minWidth: "34mm" }}>
+        <LabelStack label={b.companyCheck} />
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "1.5mm", border: `0.25mm solid ${color}`, borderRadius: "3mm", padding: "0.4mm 2.2mm" }}>
+          <span style={{ display: "inline-block", width: "2.6mm", height: "2.6mm", borderRadius: "50%", background: color }} />
+          <span style={{ fontSize: "8.5px", fontWeight: 700 }}>{label}</span>
+          {dc.date && <span dir="ltr" style={{ fontSize: "7.5px", color: "#6E4A56" }}>· {dc.date}</span>}
+        </div>
+        {dc.notes && <div style={{ fontSize: "8.5px", marginTop: "1mm", whiteSpace: "pre-wrap" }}>{dc.notes}</div>}
+        {dc.sources && <div style={{ fontSize: "7.5px", color: "#6E4A56", marginTop: "0.5mm" }}><span style={{ fontWeight: 700 }}>{b.sources}: </span><span dir="ltr">{dc.sources}</span></div>}
+      </div>
+    </div>
+  );
+}
 
 export function ReportView({ model }: { model: ReportModel }) {
   const copy = reportCopy(model.variant);
-  const chunks = orderChunks(model.orders, 7);
-  const pages = 1 + chunks.length;
+  const b = briefCopy(model.variant);
   const client = model.client;
+  const firstPageRows = 9;
+  const restSize = 16;
+  const firstRows = model.orders.slice(0, firstPageRows);
+  const rest = model.orders.slice(firstPageRows);
+  const chunks: OrderLine[][] = [];
+  for (let i = 0; i < rest.length; i += restSize) chunks.push(rest.slice(i, i + restSize));
+  const pages = 1 + chunks.length;
   const typeLabel = labelValue(model.variant, "type", client.clientType);
   const interestLabel = labelValue(model.variant, "interest", client.interest);
+  const titleParts = labelLines(b.title);
+  const preparedName = model.variant === "levent"
+    ? "Levent KÖKLÜ with Amir Rashed · Levent KÖKLÜ ve Amir Rashed ile"
+    : rosterFor(model).map((p) => personName(model.variant, p).primary).join(" + ");
+
+  const infoRows: InfoRow[] = [
+    { label: copy.company, value: client.company, span: true },
+    { label: copy.name, value: client.fullName },
+    { label: copy.title, value: client.jobTitle },
+    { label: copy.country, value: client.country },
+    { label: b.destinationPort, value: client.destinationPort ?? "" },
+    { label: copy.city, value: client.city },
+    { label: copy.phone, value: client.phone },
+    { label: copy.mobile, value: client.mobile },
+    { label: copy.whatsapp, value: client.whatsapp },
+    { label: copy.email, value: client.emails },
+    { label: copy.website, value: client.website },
+    { label: copy.type, value: typeLabel },
+    { label: copy.interest, value: interestLabel },
+    { label: copy.followUp, value: client.followUpDate },
+    { label: copy.social, value: client.social },
+    { label: copy.address, value: client.address, span: true },
+    { label: b.suppliersEgypt, value: (client.suppliersEgypt ?? []).join(" · "), span: true },
+    { label: b.suppliersTurkey, value: (client.suppliersTurkey ?? []).join(" · "), span: true },
+    { label: copy.barcode, value: client.barcode ? `${b.scanned} (${barcodeKind(client.barcode)})` : "" },
+  ];
+
+  const meta: { label: string; value: string }[] = [
+    { label: b.clientId, value: shortId(client.id) },
+    { label: b.date, value: formatDate(client.updatedAt || model.createdAt, model.variant) },
+    { label: b.preparedBy, value: preparedName },
+  ];
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8mm" }}>
       <Sheet dir={model.dir}>
         <Header model={model} />
-        <div style={{ padding: "5mm 10mm 4mm", flex: 1 }}>
-          <div style={{ fontSize: "12px", fontWeight: 700 }}>{copy.prepared}</div>
-          <div style={{ fontSize: "11px", color: "#6E4A56", marginBottom: "4mm" }}>{copy.prepared2}</div>
-          <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.08em", color: crimson, marginBottom: "2mm" }}>{copy.client}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "68mm 1fr", gap: "4mm" }}>
+        <div style={{ padding: "5mm 10mm 4mm", flex: 1, display: "flex", flexDirection: "column", gap: "6mm" }}>
+          {/* Title + document meta */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "6mm" }}>
             <div>
-              <div style={{ fontSize: "8px", fontWeight: 700, color: "#8A6070", marginBottom: "1mm" }}>{copy.card}</div>
+              <div style={{ fontFamily: serif, fontSize: "24px", fontWeight: 700, color: crimson, lineHeight: 1.05 }}>{titleParts[0]}</div>
+              {titleParts[1] && <div style={{ fontSize: "11px", color: "#8A6070", marginTop: "0.8mm" }}>{titleParts[1]}</div>}
+            </div>
+            <table style={{ borderCollapse: "collapse", fontSize: "8px" }}>
+              <tbody>
+                {meta.map((m) => (
+                  <tr key={m.label}>
+                    <td style={{ padding: "0.5mm 2.5mm", borderBottom: `0.2mm solid ${line}`, verticalAlign: "top" }}><LabelStack label={m.label} /></td>
+                    <td dir="auto" style={{ padding: "0.5mm 2.5mm", borderBottom: `0.2mm solid ${line}`, fontWeight: 700, verticalAlign: "top", minWidth: "32mm" }}>{m.value || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Client info + card thumbnail */}
+          <SectionTitle label={copy.client} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 46mm", gap: "4mm", alignItems: "start" }}>
+            <InfoTable rows={infoRows} />
+            <div style={{ border: `0.3mm solid ${goldDeep}`, borderRadius: "1.5mm", padding: "2mm", background: "#fff" }}>
+              <div style={{ marginBottom: "1.2mm" }}><LabelStack label={copy.card} align="center" /></div>
               {model.cardFrontUrl ? (
-                <img src={model.cardFrontUrl} alt="" style={{ width: "100%", maxHeight: "58mm", objectFit: "contain", background: cream, border: `0.3mm solid ${line}`, borderRadius: "2mm" }} />
+                <img src={model.cardFrontUrl} alt="" style={{ width: "100%", maxHeight: "30mm", objectFit: "contain", display: "block", border: `0.2mm solid ${line}` }} />
               ) : (
-                <div style={{ height: "40mm", border: `0.3mm dashed ${line}`, borderRadius: "2mm", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A6070", fontSize: "10px" }}>{copy.card}</div>
+                <div style={{ height: "24mm", border: `0.2mm dashed ${line}`, display: "flex", alignItems: "center", justifyContent: "center", color: "#8A6070", fontSize: "8px" }}>—</div>
               )}
               {model.cardBackUrl && (
-                <img src={model.cardBackUrl} alt="" style={{ width: "100%", maxHeight: "28mm", objectFit: "contain", marginTop: "2mm", background: cream, border: `0.3mm solid ${line}`, borderRadius: "2mm" }} />
+                <img src={model.cardBackUrl} alt="" style={{ width: "100%", maxHeight: "26mm", objectFit: "contain", display: "block", marginTop: "1.5mm", border: `0.2mm solid ${line}` }} />
               )}
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2.2mm 3mm", alignContent: "start" }}>
-              <Field label={copy.name} value={client.fullName} />
-              <Field label={copy.title} value={client.jobTitle} />
-              <Field label={copy.company} value={client.company} />
-              <Field label={copy.type} value={typeLabel} />
-              <Field label={copy.country} value={client.country} />
-              <Field label={copy.city} value={client.city} />
-              <Field label={copy.phone} value={client.phone} />
-              <Field label={copy.mobile} value={client.mobile} />
-              <Field label={copy.whatsapp} value={client.whatsapp} />
-              <Field label={copy.email} value={client.emails} />
-              <Field label={copy.website} value={client.website} />
-              <Field label={copy.interest} value={interestLabel} />
-              <Field label={copy.followUp} value={client.followUpDate} />
-              <Field label={copy.social} value={client.social} />
-              {client.barcode ? <div style={{ gridColumn: "1 / -1" }}><Field label={copy.barcode} value={client.barcode} /></div> : null}
-              <div style={{ gridColumn: "1 / -1" }}><Field label={copy.address} value={client.address} /></div>
-            </div>
           </div>
-          {client.notes && (
-            <div style={{ marginTop: "3mm", background: cream, borderRadius: "2mm", padding: "2.5mm 3mm" }}>
-              <div style={{ fontSize: "8px", fontWeight: 700, color: "#8A6070" }}>{copy.notes}</div>
-              <div style={{ fontSize: "11px", whiteSpace: "pre-wrap" }}>{client.notes}</div>
+
+          {/* Products requested */}
+          <div>
+            <SectionTitle label={copy.orders} />
+            <OrderTable model={model} rows={firstRows} startIndex={0} />
+          </div>
+
+          {/* Preferences / notes + company check */}
+          <div style={{ flex: 1, display: "grid", gridTemplateColumns: client.deepCheck && (client.deepCheck.color || client.deepCheck.notes) ? "1.3fr 1fr" : "1fr", gap: "4mm" }}>
+            <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, minHeight: "22mm" }}>
+              <LabelStack label={b.preferences} />
+              <div style={{ fontSize: "10px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{client.notes || "—"}</div>
             </div>
-          )}
-          {client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources) && (
-            <div style={{ marginTop: "3mm", borderRadius: "2mm", padding: "2.5mm 3mm", border: `0.3mm solid ${line}`, display: "flex", gap: "3mm", alignItems: "flex-start" }}>
-              <span style={{
-                display: "inline-block", width: "4mm", height: "4mm", borderRadius: "50%", marginTop: "0.6mm", flexShrink: 0,
-                background: client.deepCheck.color === "green" ? "#2E9E5B" : client.deepCheck.color === "yellow" ? "#E0A800" : client.deepCheck.color === "red" ? "#C62828" : "#BDBDBD",
-              }} />
-              <div>
-                <div style={{ fontSize: "8px", fontWeight: 700, color: "#8A6070" }}>{copy.deepCheck}</div>
-                <div style={{ fontSize: "11px", fontWeight: 700 }}>
-                  {client.deepCheck.color === "green" ? copy.riskGreen : client.deepCheck.color === "yellow" ? copy.riskYellow : client.deepCheck.color === "red" ? copy.riskRed : copy.riskNone}
-                  {client.deepCheck.date ? ` · ${client.deepCheck.date}` : ""}
-                </div>
-                {client.deepCheck.notes && <div style={{ fontSize: "10px", whiteSpace: "pre-wrap" }}>{client.deepCheck.notes}</div>}
-                {client.deepCheck.sources && <div dir="ltr" style={{ fontSize: "9px", color: "#6E4A56" }}>{client.deepCheck.sources}</div>}
-              </div>
-            </div>
-          )}
+            {client.deepCheck && (client.deepCheck.color || client.deepCheck.notes) ? <CompanyCheck model={model} /> : null}
+          </div>
         </div>
         <Footer model={model} page={1} pages={pages} />
       </Sheet>
@@ -390,14 +487,10 @@ export function ReportView({ model }: { model: ReportModel }) {
       {chunks.map((rows, index) => (
         <Sheet key={index} dir={model.dir}>
           <Header model={model} slim />
-          <div style={{ padding: "5mm 8mm 4mm", flex: 1 }}>
-            <div style={{ fontSize: "14px", fontWeight: 700, color: crimson }}>{index === 0 ? copy.orders : copy.continued}</div>
-            <div style={{ fontSize: "11px", marginTop: "1mm" }}>{client.company || client.fullName}</div>
-            {rows.length === 0 ? (
-              <p style={{ marginTop: "8mm", fontSize: "12px" }}>{copy.noOrders}</p>
-            ) : (
-              <OrderTable model={model} rows={rows} />
-            )}
+          <div style={{ padding: "5mm 10mm 4mm", flex: 1 }}>
+            <SectionTitle label={copy.continued} />
+            <div style={{ fontSize: "10px", marginBottom: "2mm", fontWeight: 600 }}>{client.company || client.fullName}</div>
+            <OrderTable model={model} rows={rows} startIndex={firstPageRows + index * restSize} />
           </div>
           <Footer model={model} page={index + 2} pages={pages} />
         </Sheet>

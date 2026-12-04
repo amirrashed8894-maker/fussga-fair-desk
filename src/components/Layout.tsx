@@ -188,12 +188,12 @@ export function Layout({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => navigate(backTarget)}
-                className="rounded-full border border-gold-300/40 px-3 py-1 text-xs font-semibold"
+                className="shrink-0 rounded-full border border-gold-300/40 px-3 py-1 text-xs font-semibold"
               >
                 {t.back}
               </button>
             ) : null}
-            <Link to="/" className="min-w-0 lg:hidden" aria-label={t.home}>
+            <Link to="/" className="min-w-0 shrink overflow-hidden lg:hidden" aria-label={t.home}>
               <Logo compact={!isHome} />
             </Link>
             {profileName && (
@@ -202,8 +202,9 @@ export function Layout({ children }: { children: ReactNode }) {
                 {profileName.nameEn} · {profileName.langs}
               </Link>
             )}
-            <div className="ms-auto flex items-center gap-2">
-              <FlagPair size="h-5" className="me-1" />
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {/* Non-home pages have a Back button: hide header flags on narrow phones (hero keeps its flags). */}
+              <FlagPair size="h-4 sm:h-5" className={`me-0.5 ${isHome ? "" : "hidden min-[420px]:inline-flex"}`} />
               <div className="lg:hidden"><LanguageToggle compact /></div>
               <button
                 type="button"
@@ -238,8 +239,9 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
 
       {/* Bottom tab bar (mobile) */}
+      {/* Hidden on the client form: the sticky Save bar takes the bottom there (no overlap, no gap). */}
       <nav
-        className="app-chrome fixed inset-x-0 bottom-0 z-30 border-t border-gold-400/30 bg-crimson-900/95 text-gold-100 backdrop-blur lg:hidden"
+        className={`app-chrome fixed inset-x-0 bottom-0 z-30 border-t border-gold-400/30 bg-crimson-900/95 text-gold-100 backdrop-blur lg:hidden ${onForm ? "hidden" : ""}`}
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="mx-auto grid max-w-3xl grid-cols-5">

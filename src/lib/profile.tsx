@@ -84,7 +84,7 @@ export function useProfile() {
 }
 
 export const profileInfo: Record<ProfileId, { nameEn: string; nameAr: string; langs: string; photos: string[]; report: ProfileId }> = {
-  levent: { nameEn: "Levent KÖKLÜ", nameAr: "ليفنت كوكلو", langs: "EN/TR", photos: ["levent", "amir"], report: "levent" },
+  levent: { nameEn: "Levent KÖKLÜ", nameAr: "ليفنت كوكلو", langs: "EN/TR", photos: ["levent"], report: "levent" },
   rana: { nameEn: "Rana El Khatib", nameAr: "رنا الخطيب", langs: "AR/EN", photos: ["rana"], report: "rana" },
   amir: { nameEn: "Amir RASHED", nameAr: "أمير راشد", langs: "AR/EN", photos: ["amir"], report: "amir" },
 };
