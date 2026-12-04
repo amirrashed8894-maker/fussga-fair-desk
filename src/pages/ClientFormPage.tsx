@@ -15,7 +15,9 @@ import { countryFromPhone, countryName, findCountryEntry, flagEmoji, loadPorts, 
 import { Button, Field, SelectInput, TextArea, TextInput } from "../components/ui";
 import { db, uid } from "../lib/db";
 import { useI18n } from "../lib/i18n";
-import { compressImage } from "../lib/images";
+import { compressForStorage, compressImage } from "../lib/images";
+import { saveClientRecord } from "../lib/saveStore";
+import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/formDraft";
 import { previewUrl, revokePreviewUrl, toBlob, toDataUrl, type StoredBinary } from "../lib/binary";
 import { OcrTimeoutError, recognizeCard, warmUpOcr } from "../lib/ocr";
 import { ocrLog } from "../lib/ocrDebug";
@@ -118,6 +120,13 @@ export function ClientFormPage() {
   const [parsed, setParsed] = useState<ParsedCard | null>(null);
   const [cameraFor, setCameraFor] = useState<"front" | "back" | null>(null);
   const loaded = useRef(false);
+  const [notice, setNotice] = useState("");
+  const [draftRestored, setDraftRestored] = useState(false);
+  // Stable id for a new client so autosave/pending retries never create duplicates.
+  const draftIdRef = useRef<string>("");
+  if (!draftIdRef.current) draftIdRef.current = uid();
+  const draftKey = formDraftKey(fairId, clientId, byParam);
+  const draftReady = useRef(false);
 
   // Country / destination-port dropdowns (ISO countries; UN/LOCODE seaports filtered by country).
   const geoLang = lang === "ar" ? "ar" : lang === "tr" ? "tr" : "en";
@@ -152,8 +161,77 @@ export function ClientFormPage() {
     setFront(existing.cardFront);
     setBack(existing.cardBack);
     setLines(existingOrders);
+    // Unsaved edits from before a reload / app update win over the stored copy if they are newer.
+    const saved = readFormDraft(draftKey);
+    if (saved && saved.savedAt > (existing.updatedAt ?? 0)) {
+      const { __newId: _n, ...savedDraft } = saved.draft as Partial<Draft> & { __newId?: string };
+      setDraft({ ...toDraft(existing), ...savedDraft });
+      setLines(saved.lines ?? existingOrders);
+      if (saved.front) setFront(saved.front);
+      if (saved.back) setBack(saved.back);
+      setDraftRestored(true);
+    }
+    draftReady.current = true;
     setReady(true);
   }, [clientId, existing, existingOrders]);
+
+  // New client: restore an autosaved draft (e.g. after the app updated itself and reloaded).
+  useEffect(() => {
+    if (clientId || draftReady.current) return;
+    draftReady.current = true;
+    const saved = readFormDraft(draftKey);
+    if (!saved) return;
+    const { __newId, ...savedDraft } = saved.draft as Partial<Draft> & { __newId?: string };
+    if (typeof __newId === "string" && __newId) draftIdRef.current = __newId;
+    setDraft((current) => ({ ...current, ...savedDraft }));
+    if (saved.lines?.length) setLines(saved.lines);
+    if (saved.front) setFront(saved.front);
+    if (saved.back) setBack(saved.back);
+    setDraftRestored(true);
+  }, [clientId, draftKey]);
+
+  const latestForm = useRef({ draft, lines, front, back });
+  latestForm.current = { draft, lines, front, back };
+  useEffect(() => {
+    const persistNow = () => {
+      const { draft: d, lines: l, front: f, back: b } = latestForm.current;
+      const empty = !l.length && !f && !b && !Object.values(d).some((v) => typeof v === "string" && v.trim());
+      if (empty) return;
+      // Photos: synchronous only if already a data URL; otherwise keep the photo the debounced autosave stored.
+      const prev = readFormDraft(draftKey);
+      writeFormDraft(draftKey, {
+        draft: { ...d, __newId: draftIdRef.current } as Record<string, unknown>,
+        lines: l,
+        front: typeof f === "string" && f.startsWith("data:") ? f : f ? prev?.front ?? null : null,
+        back: typeof b === "string" && b.startsWith("data:") ? b : b ? prev?.back ?? null : null,
+        savedAt: Date.now(),
+      });
+    };
+    window.addEventListener("pagehide", persistNow);
+    document.addEventListener("visibilitychange", persistNow);
+    return () => {
+      window.removeEventListener("pagehide", persistNow);
+      document.removeEventListener("visibilitychange", persistNow);
+    };
+  }, [draftKey]);
+
+  // Autosave the form to localStorage on every change (photos as compressed JPEG data URLs).
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!draftReady.current && clientId) return;
+    if (!clientId && !draftReady.current) return;
+    const empty = !draft.fullName.trim() && !draft.company.trim() && !lines.length && !front && !back
+      && !Object.values(draft).some((v) => typeof v === "string" && v.trim());
+    if (empty) return;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = setTimeout(() => {
+      void (async () => {
+        const [f, b] = await Promise.all([compressForStorage(front).catch(() => null), compressForStorage(back).catch(() => null)]);
+        writeFormDraft(draftKey, { draft: { ...draft, __newId: draftIdRef.current } as Record<string, unknown>, lines, front: f, back: b, savedAt: Date.now() });
+      })();
+    }, 400);
+    return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
+  }, [draft, lines, front, back, draftKey, clientId]);
 
   useEffect(() => {
     const url = previewUrl(front);
@@ -171,7 +249,7 @@ export function ClientFormPage() {
     setError("");
     let image: Blob;
     try {
-      image = await compressImage(file);
+      image = await compressImage(file, 1200, 0.7);
     } catch {
       image = file; // e.g. a format the canvas path can't decode: keep the original
     }
@@ -276,12 +354,17 @@ export function ClientFormPage() {
     if (saving) return;
     setSaving(true);
     setError("");
+    setNotice("");
     setInvalidIdentity(false);
     const now = Date.now();
-    const id = clientId ?? uid();
-    // iOS Safari cannot store Blobs in IndexedDB: persist card images as data: URL strings.
-    // Never let an image conversion failure block the save: keep the client's data, drop the image.
-    const [frontStored, backStored] = await Promise.all([toDataUrl(front).catch(() => null), toDataUrl(back).catch(() => null)]);
+    const id = clientId ?? draftIdRef.current;
+    ocrLog(`save: pressed (orders ${lines.length}, front photo ${front ? "yes" : "no"})`);
+    // iOS Safari cannot store Blobs in IndexedDB: persist card images as data: URL strings, JPEG <=1200px q0.7.
+    // Never let an image conversion failure block the save.
+    const [frontStored, backStored] = await Promise.all([
+      compressForStorage(front).catch(() => toDataUrl(front).catch(() => null)),
+      compressForStorage(back).catch(() => toDataUrl(back).catch(() => null)),
+    ]);
     const client: Client = {
       ...draft,
       id,
@@ -296,32 +379,22 @@ export function ClientFormPage() {
     try {
       stored = withSnapshots(lines.map((line) => ({ ...line, clientId: id, fairId })), products ?? []);
     } catch (reason) {
-      console.error(reason);
+      ocrLog(`save: snapshot failed ${reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason)}`);
       stored = lines.filter((line) => line.productId || line.quantity || line.port || line.period).map((line) => ({ ...line, clientId: id, fairId }));
     }
-    try {
-      await db.transaction("rw", db.clients, db.orders, async () => {
-        await db.clients.put(client);
-        await db.orders.where("clientId").equals(id).delete();
-        if (stored.length) await db.orders.bulkAdd(stored);
-      });
-    } catch (reason) {
-      console.error(reason);
-      // Last resort: save the client without the card images rather than lose the client's data.
-      try {
-        await db.transaction("rw", db.clients, db.orders, async () => {
-          await db.clients.put({ ...client, cardFront: null, cardBack: null });
-          await db.orders.where("clientId").equals(id).delete();
-          if (stored.length) await db.orders.bulkAdd(stored);
-        });
-      } catch (second) {
-        console.error(second);
-        setError(t.saveFailed);
-        setSaving(false);
-        return;
-      }
+    const outcome = await saveClientRecord(client, stored);
+    if (!outcome.ok) {
+      // Keep the autosaved draft so nothing is lost.
+      setError(`${t.saveFailed} [${outcome.error}]`);
+      setSaving(false);
+      return;
     }
     setSaving(false);
+    if (outcome.where === "pending") {
+      setNotice(`${t.savedPending} [${outcome.error}]`);
+      ocrLog("save: pending, staying on form");
+      return;
+    }
     navigate(`/fair/${fairId}/client/${id}`, { state: { saved: true } });
   }
 
@@ -330,6 +403,26 @@ export function ClientFormPage() {
   return (
     <form noValidate className="space-y-5 pb-28" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <h1 className="font-serif text-4xl text-crimson-800">{clientId ? t.editClient : t.newClient}</h1>
+      {draftRestored && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-gold-100 px-3 py-2 text-sm font-semibold text-crimson-900" data-testid="draft-restored">
+          <span>{t.draftRestored}</span>
+          <button
+            type="button"
+            className="rounded-xl border border-crimson-900/20 bg-white px-3 py-1.5 text-xs"
+            onClick={() => {
+              clearFormDraft(draftKey);
+              setDraft(emptyDraft());
+              setLines([]);
+              setFront(null);
+              setBack(null);
+              draftIdRef.current = uid();
+              setDraftRestored(false);
+            }}
+          >
+            {t.discardDraft}
+          </button>
+        </div>
+      )}
       <section className="space-y-3 rounded-3xl bg-white p-4">
         <h2 className="font-serif text-2xl text-crimson-800">{t.businessCard}</h2>
         <CardSlot label={t.front} url={frontUrl} onFile={(file) => void onFile("front", file)} onCamera={() => setCameraFor("front")} cameraLabel={t.camera} uploadLabel={t.upload} empty={t.noCard} />
@@ -496,6 +589,7 @@ export function ClientFormPage() {
       {/* Sits above the mobile bottom tab bar AND its raised centre "+" button (which sticks out ~1.5rem). */}
       <div className="fixed inset-x-0 bottom-0 z-40 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:right-72 border-t border-gold-400/40 bg-cream/95 px-4 py-3 backdrop-blur" data-testid="save-bar">
         {error && <p role="alert" className="mx-auto mb-2 max-w-3xl rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
+        {notice && <p role="status" data-testid="save-notice" className="mx-auto mb-2 max-w-3xl rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">{notice}</p>}
         <div className="mx-auto flex max-w-3xl gap-2">
           <Button type="submit" className="flex-1">{t.saveClient}</Button>
           <Button type="button" variant="ghost" onClick={() => navigate(-1)}>{t.cancel}</Button>

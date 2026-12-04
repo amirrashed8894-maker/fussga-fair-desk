@@ -171,6 +171,9 @@ specNotes: "Spec notes",
   clientSavedToast: "Client saved successfully.",
   needName: "Add a name or a company before saving.",
   saveFailed: "The client could not be saved on this device. Please try again.",
+  savedPending: "Saved on this device as pending: the database could not be written. It will be saved automatically; your data is safe.",
+  draftRestored: "Restored your unsaved form.",
+  discardDraft: "Start empty",
   sizeRange: "Size range (mm)",
   sizeFrom: "From (mm)",
   sizeTo: "To (mm)",
@@ -498,6 +501,9 @@ specNotes: "ملاحظات المواصفات",
   clientSavedToast: "تم حفظ العميل بنجاح.",
   needName: "أضف اسمًا أو شركة قبل الحفظ.",
   saveFailed: "تعذر حفظ العميل على هذا الجهاز. حاول مرة أخرى.",
+  savedPending: "تم حفظ البيانات مؤقتًا على هذا الجهاز لأن قاعدة البيانات لم تستجب، وسيتم حفظها تلقائيًا. بياناتك محفوظة.",
+  draftRestored: "تمت استعادة النموذج غير المحفوظ.",
+  discardDraft: "بدء نموذج فارغ",
   sizeRange: "المقاس (مم)",
   sizeFrom: "من (مم)",
   sizeTo: "إلى (مم)",
@@ -825,6 +831,9 @@ specNotes: "Şartname notları",
   clientSavedToast: "Müşteri başarıyla kaydedildi.",
   needName: "Kaydetmeden önce bir ad veya şirket ekleyin.",
   saveFailed: "Müşteri bu cihaza kaydedilemedi. Lütfen tekrar deneyin.",
+  savedPending: "Veritabanına yazılamadığı için bu cihazda bekleyen olarak kaydedildi. Otomatik olarak kaydedilecek; verileriniz güvende.",
+  draftRestored: "Kaydedilmemiş formunuz geri yüklendi.",
+  discardDraft: "Boş başla",
   sizeRange: "Boy aralığı (mm)",
   sizeFrom: "Başlangıç (mm)",
   sizeTo: "Bitiş (mm)",
@@ -1006,10 +1015,27 @@ export function routeDefaultLang(loc: { path: string; search: string }): Lang {
   return "ar";
 }
 
+const MANUAL_LANG_KEY = "fussga-lang-manual";
+
+/** Language the user picked with the toggle; kept across navigation and reloads until changed again. */
+export function readManualLang(): Lang | null {
+  try {
+    const v = localStorage.getItem(MANUAL_LANG_KEY);
+    return v === "ar" || v === "en" || v === "tr" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeManualLang(lang: Lang) {
+  try { localStorage.setItem(MANUAL_LANG_KEY, lang); } catch { /* ignore */ }
+}
+
 function initialLang(): Lang {
-  // Default Arabic everywhere except Levent's page/flow (English). The route default is applied
-  // on every navigation by <LanguageRouteDefault>; a manual toggle lasts until the next navigation.
-  return routeDefaultLang(currentHashPath());
+  // Levent's page/flow opens in English. Elsewhere: the user's manual choice, otherwise Arabic.
+  const routeDefault = routeDefaultLang(currentHashPath());
+  if (routeDefault === "en") return "en";
+  return readManualLang() ?? "ar";
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {

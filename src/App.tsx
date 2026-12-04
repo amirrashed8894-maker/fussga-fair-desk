@@ -13,6 +13,7 @@ import { ClientsPage } from "./pages/ClientsPage";
 import { ProfileProvider } from "./lib/profile";
 
 import { LanguageRouteDefault } from "./components/LanguageRouteDefault";
+import { DbStatusBanner } from "./components/DbStatusBanner";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
       <ProfileProvider>
       <LanguageRouteDefault />
       <Layout>
+        <DbStatusBanner />
         <Routes>
           <Route path="/" element={<FairsPage />} />
           <Route path="/clients" element={<ClientsPage />} />

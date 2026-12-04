@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Logo } from "./Logo";
 import { featuredFairId } from "../lib/fairs";
 import { db } from "../lib/db";
-import { useI18n } from "../lib/i18n";
+import { useI18n, writeManualLang } from "../lib/i18n";
 import { PROFILE_ORDER, profileInfo, teamPhoto, useProfile, type ProfileId } from "../lib/profile";
 import type { Lang } from "../lib/types";
 import { FlagPair } from "./Flags";
@@ -42,7 +42,7 @@ function LanguageToggle({ compact = false }: { compact?: boolean }) {
           key={code}
           type="button"
           aria-pressed={lang === code}
-          onClick={() => setLang(code)}
+          onClick={() => { writeManualLang(code); setLang(code); }}
           className={`min-h-9 rounded-full px-2.5 font-semibold transition min-[400px]:px-3 ${lang === code ? "bg-gold-300 text-crimson-950" : "text-gold-100/85 hover:text-white"}`}
         >
           {langLabel[code]}

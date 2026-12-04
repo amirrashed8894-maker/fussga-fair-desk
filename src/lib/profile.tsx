@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Lang } from "./types";
-import { useI18n } from "./i18n";
+import { readManualLang, useI18n } from "./i18n";
 
 export type ProfileId = "levent" | "rana" | "amir";
 
@@ -55,6 +55,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setProfile(next);
     writeProfile(next);
     const allowed = profileLanguages[next];
+    // A language the user picked with the toggle is kept (all three languages are always offered).
+    if (readManualLang()) return;
     if (options?.resetLang || !allowed.includes(lang)) setLang(profileDefaultLang[next]);
   }, [lang, setLang]);
 

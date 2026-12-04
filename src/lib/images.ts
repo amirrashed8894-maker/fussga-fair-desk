@@ -62,3 +62,24 @@ export function slugFile(value: string) {
     .replace(/^_+|_+$/g, "");
   return clean.slice(0, 42) || "client";
 }
+
+/**
+ * Stored card photos: JPEG, max 1200px long edge, quality 0.7 (small enough for iOS IndexedDB / localStorage).
+ * Returns a data: URL string (iOS cannot store Blobs in IndexedDB), or null when there is no image.
+ * Falls back to the original data URL if re-encoding fails.
+ */
+export async function compressForStorage(value: import("./binary").StoredBinary, maxEdge = 1200, quality = 0.7): Promise<string | null> {
+  const { toBlob, toDataUrl } = await import("./binary");
+  if (value == null) return null;
+  const original = await toDataUrl(value).catch(() => null);
+  const blob = toBlob(value);
+  if (!blob) return original;
+  try {
+    const out = await compressImage(blob, maxEdge, quality);
+    const url = await toDataUrl(out);
+    if (url && (!original || url.length <= original.length)) return url;
+    return original ?? url;
+  } catch {
+    return original;
+  }
+}
