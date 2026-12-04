@@ -311,14 +311,10 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
       byClient.set(cid, [...(byClient.get(cid) ?? []), o]);
     }
     for (const [cid, list] of byClient) replaceSnapshotOrders(cid, list as unknown as Row[]);
-    // Cloud deletions: record locally so every view hides them (and they are not re-uploaded).
-    for (const id of cloudDeleted) {
-      if (queuedSaves.has(id)) continue;
-      try {
-        const ids = readDeletedIds();
-        if (!ids.has(id)) { ids.add(id); localStorage.setItem("fussga-deleted-clients", JSON.stringify([...ids])); }
-      } catch { /* ignore */ }
-    }
+    // Build 20b: a cloud "deleted" flag only means "this client is hidden in the shared cloud list".
+    // It must NEVER create a local tombstone: local copies stay on the device and stay visible.
+    // (Only a delete done on this device records a local tombstone.)
+    void cloudDeleted;
     // Best effort: mirror into IndexedDB when it works (normal mode).
     try {
       const { db } = await import("./db");

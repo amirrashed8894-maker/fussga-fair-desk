@@ -318,7 +318,36 @@ export async function migrateFallbackToIndexedDb(): Promise<number> {
     for (const name of TABLES) {
       try {
         const raw = localStorage.getItem(keyFor(name));
-        if (raw && name === "clients") localStorage.setItem(`${MIGRATED_BACKUP_PREFIX}${stamp}:${name}`, raw);
+        if (raw && name === "clients") {
+          // Build 20b: keep ONE merged backup (newest updatedAt wins) instead of a new key per migration,
+          // so repeated cloud pulls + migrations cannot grow localStorage without limit. No row is dropped.
+          const merged = new Map<string, Record<string, unknown>>();
+          const oldKeys: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) ?? "";
+            if (k.startsWith(MIGRATED_BACKUP_PREFIX) && k.endsWith(`:${name}`)) oldKeys.push(k);
+          }
+          const addRows = (list: unknown) => {
+            if (!Array.isArray(list)) return;
+            for (const r of list) {
+              if (!r || typeof r !== "object") continue;
+              const row = r as Record<string, unknown>;
+              const id = String(row.id);
+              const cur = merged.get(id);
+              if (!cur || Number(row.updatedAt ?? 0) >= Number(cur.updatedAt ?? 0)) {
+                merged.set(id, cur && !row.cardFront && cur.cardFront ? { ...row, cardFront: cur.cardFront, cardBack: row.cardBack ?? cur.cardBack } : row);
+              }
+            }
+          };
+          let allReadable = true;
+          for (const k of oldKeys) { try { addRows(JSON.parse(localStorage.getItem(k) ?? "[]")); } catch { allReadable = false; } }
+          addRows(JSON.parse(raw));
+          const target = `${MIGRATED_BACKUP_PREFIX}merged:${name}`;
+          localStorage.setItem(target, JSON.stringify([...merged.values()]));
+          // Only after the merged copy is written, remove the older per-migration keys.
+          if (allReadable) for (const k of oldKeys) if (k !== target) { try { localStorage.removeItem(k); } catch { /* keep */ } }
+          void stamp;
+        }
       } catch { /* backup is best-effort */ }
       try { localStorage.removeItem(keyFor(name)); } catch { /* ignore */ }
     }
