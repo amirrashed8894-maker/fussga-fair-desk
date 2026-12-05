@@ -6,6 +6,7 @@ import { isFoodAfrica, mergeFairs } from "../lib/fairs";
 import { db, uid } from "../lib/db";
 import { ensureSeed } from "../lib/seed";
 import { useI18n } from "../lib/i18n";
+import { triText } from "../lib/localeText";
 import type { Fair } from "../lib/types";
 import { formatFairRange } from "../lib/report";
 import { Button, Field, TextInput } from "../components/ui";
@@ -148,8 +149,8 @@ export function FairsPage() {
       <div className="space-y-4">
         {fairs.map((fair) => {
           
-          const place = lang === "ar" ? fair.cityAr || fair.cityEn : fair.cityEn;
-          const venue = lang === "ar" ? fair.venueAr || fair.venueEn : fair.venueEn;
+          const place = triText(lang, { en: fair.cityEn, ar: fair.cityAr, tr: fair.cityTr });
+          const venue = triText(lang, { en: fair.venueEn, ar: fair.venueAr, tr: fair.venueTr });
           if (isFoodAfrica(fair)) {
             return (
               <div key={fair.id} className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#B4233C] via-crimson-800 to-[#3E0B16] text-gold-100 shadow-xl">
@@ -182,7 +183,7 @@ export function FairsPage() {
           return (
             <Link key={fair.id} to={`/fair/${fair.id}`} className="block rounded-3xl border border-gold-400/60 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="font-display text-2xl leading-tight text-crimson-800">{lang === "ar" ? fair.nameAr || fair.nameEn : fair.nameEn}</h2>
+                <h2 className="font-display text-2xl leading-tight text-crimson-800">{triText(lang, { en: fair.nameEn, ar: fair.nameAr })}</h2>
                 <span className="rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold text-crimson-800">
                   {counts?.[fair.id] ?? 0} {t.countClients}
                 </span>

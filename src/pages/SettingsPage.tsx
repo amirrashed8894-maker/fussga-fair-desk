@@ -9,6 +9,8 @@ import { downloadBlob, squareCrop } from "../lib/images";
 import { previewUrl, revokePreviewUrl, toDataUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
 import { defaultCompany, defaultTeam } from "../lib/seed";
+import { displayBuild } from "../lib/buildInfo";
+import { sortTeam } from "../lib/profile";
 import { DEEP_CHECK_WHATSAPP_KEY, DEFAULT_DEEP_CHECK_WHATSAPP, normalizeWhatsappNumber } from "../lib/deepCheck";
 import type { CompanyProfile, TeamMember } from "../lib/types";
 import { VERIFICATION_KEYS_SETTING, type VerificationKeys } from "../lib/verification";
@@ -24,13 +26,13 @@ export function SettingsPage() {
   const storedKeys = useLiveQuery(async () => (await db.settings.get(VERIFICATION_KEYS_SETTING))?.value as VerificationKeys | undefined, []);
   useEffect(() => { if (storedKeys) { setOcKey(storedKeys.openCorporates ?? ""); setOsKey(storedKeys.openSanctions ?? ""); } }, [storedKeys]);
   useEffect(() => { if (storedWa) setWaNumber(storedWa); }, [storedWa]);
-  const [team, setTeam] = useState<TeamMember[]>(defaultTeam);
+  const [team, setTeam] = useState<TeamMember[]>(() => sortTeam(defaultTeam()));
   const [company, setCompany] = useState<CompanyProfile>(defaultCompany);
   const [includePdfs, setIncludePdfs] = useState(false);
   const [message, setMessage] = useState("");
   const [urls, setUrls] = useState<Record<string, string>>({});
 
-  useEffect(() => { if (storedTeam) setTeam(storedTeam); }, [storedTeam]);
+  useEffect(() => { if (storedTeam) setTeam(sortTeam(storedTeam)); }, [storedTeam]);
   useEffect(() => { if (storedCompany) setCompany(storedCompany); }, [storedCompany]);
   useEffect(() => {
     const next: Record<string, string> = {};
@@ -44,7 +46,7 @@ export function SettingsPage() {
 
   async function save() {
     await db.settings.bulkPut([
-      { key: "team", value: team },
+      { key: "team", value: sortTeam(team) },
       { key: "company", value: company },
       { key: DEEP_CHECK_WHATSAPP_KEY, value: normalizeWhatsappNumber(waNumber) },
       { key: VERIFICATION_KEYS_SETTING, value: { openCorporates: ocKey.trim(), openSanctions: osKey.trim() } },
@@ -81,11 +83,11 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <h1 className="font-serif text-4xl text-crimson-800">{t.settings}</h1>
-      <CloudStatusPanel build={document.querySelector('meta[name="fussga-build"]')?.getAttribute("content") ?? "?"} />
+      <CloudStatusPanel build={displayBuild()} />
       <p className="text-sm leading-6 text-crimson-900/70">{t.savedLocal}</p>
       {message && <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm font-semibold text-crimson-900">{message}</p>}
       <p className="text-xs font-semibold text-crimson-900/60" dir="ltr" data-testid="build-marker">
-        {t.buildVersion}: {document.querySelector('meta[name="fussga-build"]')?.getAttribute("content") ?? "—"}
+        {t.buildVersion}: {displayBuild()}
       </p>
 
       <section className="space-y-4">

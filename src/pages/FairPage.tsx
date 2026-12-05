@@ -9,6 +9,7 @@ import { resolveFair } from "../lib/fairs";
 import { clientsWorkbook } from "../lib/excel";
 import { downloadBlob, slugFile } from "../lib/images";
 import { useI18n } from "../lib/i18n";
+import { triText } from "../lib/localeText";
 import { useProfile } from "../lib/profile";
 import { RiskBadge } from "../components/RiskBadge";
 import { formatFairRange } from "../lib/report";
@@ -30,7 +31,7 @@ export function FairPage() {
   if (!bootTimedOut && !fair && storedFair === undefined) return <p className="text-sm">{t.loading}</p>;
   if (!fair) return <EmptyState title={t.fairMissing} body={t.savedLocal} />;
 
-  const title = lang === "ar" ? fair.clientsTitleAr || fair.nameAr || fair.nameEn : fair.nameEn;
+  const title = lang === "ar" ? fair.clientsTitleAr || triText(lang, { en: fair.nameEn, ar: fair.nameAr }) : triText(lang, { en: fair.nameEn, ar: fair.nameAr });
   const filtered = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).filter((client) => {
     const hay = [client.fullName, client.company, client.country, client.city, client.phone, client.mobile, client.whatsapp, client.emails].join(" ").toLowerCase();
     return hay.includes(query.trim().toLowerCase());
@@ -53,9 +54,9 @@ export function FairPage() {
         <p className="mt-1 text-sm text-crimson-900/70">
           {fair.startDate && formatFairRange(fair, lang === "ar" ? "rana" : "levent")}
           {" · "}
-          {lang === "ar" ? fair.cityAr || fair.cityEn : fair.cityEn}
+          {triText(lang, { en: fair.cityEn, ar: fair.cityAr, tr: fair.cityTr })}
         </p>
-        <p className="text-sm text-crimson-900/70">{lang === "ar" ? fair.venueAr || fair.venueEn : fair.venueEn}</p>
+        <p className="text-sm text-crimson-900/70">{triText(lang, { en: fair.venueEn, ar: fair.venueAr, tr: fair.venueTr })}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {fair.hall && <span className="rounded-xl bg-crimson-800 px-3 py-1.5 text-sm font-semibold text-gold-100">{t.hall} {fair.hall}</span>}
           {fair.stand && <span className="rounded-xl bg-crimson-800 px-3 py-1.5 text-sm font-semibold text-gold-100">{t.stand} {fair.stand}</span>}

@@ -1,29 +1,24 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { readManualLang, routeDefaultLang, useI18n } from "../lib/i18n";
+import { resolveUiLang, useI18n } from "../lib/i18n";
+import { useProfile } from "../lib/profile";
 
 /**
- * Language rules:
- * - Entering Levent's page/flow (#/levent, ?by=levent) switches to English.
- * - Elsewhere the user's manual toggle choice is kept (across navigation and reloads) until changed again;
- *   with no manual choice the default is Arabic.
+ * Keep the user's toggle choice after navigation and reloads when that language is
+ * allowed on the current screen. Levent's flow defaults to English (and may offer TR);
+ * Amir's and Rana's pages, and every other screen, default to Arabic and offer AR/EN only.
  */
 export function LanguageRouteDefault() {
   const location = useLocation();
-  const { setLang } = useI18n();
-  const lastKey = useRef<string | null>(null);
-  const wasLevent = useRef<boolean | null>(null);
+  const { lang, setLang } = useI18n();
+  const { profile } = useProfile();
+  const last = useRef<string>("");
   useEffect(() => {
-    const key = `${location.pathname}?${location.search.replace(/^\?/, "")}`;
-    if (lastKey.current === key) return;
-    lastKey.current = key;
-    const isLevent = routeDefaultLang({ path: location.pathname, search: location.search }) === "en";
-    if (isLevent) {
-      if (wasLevent.current !== true) setLang("en");
-    } else if (wasLevent.current === true || wasLevent.current === null) {
-      setLang(readManualLang() ?? "ar");
-    }
-    wasLevent.current = isLevent;
-  }, [location.pathname, location.search, setLang]);
+    const next = resolveUiLang({ path: location.pathname, search: location.search }, profile);
+    const key = `${location.pathname}?${location.search}|${profile ?? ""}|${next}`;
+    if (last.current === key && lang === next) return;
+    last.current = key;
+    if (lang !== next) setLang(next);
+  }, [location.pathname, location.search, profile, lang, setLang]);
   return null;
 }

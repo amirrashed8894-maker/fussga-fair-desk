@@ -1,11 +1,13 @@
 import { toDataUrl } from "./binary";
 import type { ReportModel, ReportPerson } from "./report";
 import { readCompany, readTeam } from "./seed";
+import { sortTeam } from "./profile";
 import type { Client, Fair, OrderLine, ReportVariant } from "./types";
 
 export async function buildReportModel(fair: Fair, client: Client, orders: OrderLine[], variant: ReportVariant): Promise<ReportModel> {
   const [team, company] = await Promise.all([readTeam(), readCompany()]);
-  const people: ReportPerson[] = await Promise.all(team.map(async (member) => ({
+  const ordered = sortTeam(team);
+  const people: ReportPerson[] = await Promise.all(ordered.map(async (member) => ({
     id: member.id,
     nameEn: member.nameEn,
     nameAr: member.nameAr,

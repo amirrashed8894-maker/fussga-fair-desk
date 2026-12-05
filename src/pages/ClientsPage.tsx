@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { db } from "../lib/db";
 import { mergeFairs } from "../lib/fairs";
 import { useI18n } from "../lib/i18n";
+import { triText } from "../lib/localeText";
 import { profileInfo } from "../lib/profile";
 import type { Client } from "../lib/types";
 import { RiskBadge } from "../components/RiskBadge";
@@ -19,7 +20,7 @@ export function ClientsPage() {
   const [query, setQuery] = useState("");
   const fairName = (id: string) => {
     const fair = fairs.find((f) => f.id === id);
-    return fair ? (lang === "ar" ? fair.nameAr || fair.nameEn : fair.nameEn) : "";
+    return fair ? triText(lang, { en: fair.nameEn, ar: fair.nameAr }) : "";
   };
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();

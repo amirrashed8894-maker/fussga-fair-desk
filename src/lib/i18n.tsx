@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Lang } from "./types";
+import { defaultLangForContext, languagesForContext, isLeventContext } from "./localeText";
 
 const en = {
   brand: "FUSSGA Agrofoods",
@@ -1020,11 +1021,17 @@ function currentHashPath(): { path: string; search: string } {
   return { path: path || "/", search };
 }
 
-/** Levent's page and the client form opened from it (?by=levent) default to English; everything else to Arabic. */
-export function routeDefaultLang(loc: { path: string; search: string }): Lang {
-  if (/^\/levent(\/|$)/.test(loc.path)) return "en";
-  if (/\/client\//.test(loc.path) && new URLSearchParams(loc.search).get("by") === "levent") return "en";
-  return "ar";
+/** Levent's page and flow default to English; everything else to Arabic. */
+export function routeDefaultLang(loc: { path: string; search: string }, profile?: string | null): Lang {
+  return defaultLangForContext(loc.path, loc.search, profile);
+}
+
+/** Manual choice if it is allowed on this screen, otherwise the screen default. */
+export function resolveUiLang(loc: { path: string; search: string }, profile?: string | null): Lang {
+  const allowed = languagesForContext(loc.path, loc.search, profile);
+  const manual = readManualLang();
+  if (manual && allowed.includes(manual)) return manual;
+  return defaultLangForContext(loc.path, loc.search, profile);
 }
 
 const MANUAL_LANG_KEY = "fussga-lang-manual";
@@ -1044,16 +1051,13 @@ export function writeManualLang(lang: Lang) {
 }
 
 function initialLang(): Lang {
-  // Levent's page/flow opens in English. Elsewhere: the user's manual choice, otherwise Arabic.
-  const routeDefault = routeDefaultLang(currentHashPath());
-  if (routeDefault === "en") return "en";
-  return readManualLang() ?? "ar";
+  return resolveUiLang(currentHashPath());
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
   useEffect(() => {
-    document.documentElement.lang = lang === "ar" ? "ar" : "en";
+    document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     localStorage.setItem("fussga-lang", lang);
   }, [lang]);

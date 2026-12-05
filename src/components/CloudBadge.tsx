@@ -1,3 +1,4 @@
+import { displayBuild } from "../lib/buildInfo";
 import { useEffect, useState } from "react";
 import { cloudStateFor, onCloudChange, readCloudQueue, readCloudStatus, type CloudItemState } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
@@ -49,7 +50,7 @@ export function CloudStatusPanel({ build }: { build: string }) {
     <div className="rounded-3xl bg-white p-4 text-sm" data-testid="cloud-status">
       <h2 className="mb-2 text-base font-semibold text-crimson-800">{ar ? "السحابة" : lang === "tr" ? "Bulut" : "Cloud"}</h2>
       <dl className="space-y-1">
-        <div className="flex justify-between gap-3"><dt>{ar ? "رقم الإصدار" : "Build"}</dt><dd data-testid="build-number" className="font-mono">{build}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{ar ? "رقم الإصدار" : "Build"}</dt><dd data-testid="build-number" className="font-mono">{displayBuild(build)}</dd></div>
         <div className="flex justify-between gap-3"><dt>{ar ? "الاتصال" : "Connection"}</dt><dd>{online ? (ar ? "متصل" : "online") : (ar ? "غير متصل" : "offline")}</dd></div>
         <div className="flex justify-between gap-3"><dt>{ar ? "في انتظار الرفع" : "Waiting to upload"}</dt><dd>{q.length}</dd></div>
         <div className="flex justify-between gap-3"><dt>{ar ? "عملاء في السحابة" : "Clients in cloud"}</dt><dd>{st.cloudClients ?? "—"}</dd></div>

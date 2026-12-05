@@ -1,4 +1,5 @@
 import { useI18n } from "../lib/i18n";
+import { triText } from "../lib/localeText";
 import { officialCatalog } from "../data/catalog";
 import { emptySnapshot, type OrderLine, type Product } from "../lib/types";
 import { uid } from "../lib/db";
@@ -57,7 +58,7 @@ export function OrderEditor({
   }
 
   function label(item: { en: string; ar: string; tr: string }) {
-    return lang === "ar" ? item.ar || item.en : item.en;
+    return triText(lang, item);
   }
 
   return (

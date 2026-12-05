@@ -17,16 +17,6 @@ export const defaultCompany = (): CompanyProfile => ({
 
 export const defaultTeam = (): TeamMember[] => [
   {
-    id: "amir",
-    nameEn: "Amir RASHED",
-    nameAr: "أمير راشد",
-    nameTr: "Amir RASHED",
-    titleEn: "General Manager, Production & Export",
-    titleAr: "المدير العام، الإنتاج والتصدير",
-    titleTr: "Genel Müdür, Üretim ve İhracat",
-    photo: null,
-  },
-  {
     id: "levent",
     nameEn: "Levent KÖKLÜ",
     nameAr: "ليفنت كوكلو",
@@ -44,6 +34,16 @@ export const defaultTeam = (): TeamMember[] => [
     titleEn: "Owner, FUSSGA Agrofoods",
     titleAr: "المالكة، فوسجا أجروفودز",
     titleTr: "Sahip, FUSSGA Agrofoods",
+    photo: null,
+  },
+  {
+    id: "amir",
+    nameEn: "Amir RASHED",
+    nameAr: "أمير راشد",
+    nameTr: "Amir RASHED",
+    titleEn: "General Manager, Production & Export",
+    titleAr: "المدير العام، الإنتاج والتصدير",
+    titleTr: "Genel Müdür, Üretim ve İhracat",
     photo: null,
   },
 ];
@@ -221,7 +221,10 @@ async function ensureCompany() {
 async function ensureTeam() {
   const team = await readTeam();
   const filled = await withBundledPhotos(team);
-  if (filled.changed || !(await db.settings.get("team"))) {
+  const existing = await db.settings.get("team");
+  const existingOrder = ((existing?.value as TeamMember[] | undefined) ?? []).map((m) => m.id).join(",");
+  const nextOrder = filled.team.map((m) => m.id).join(",");
+  if (filled.changed || !existing || existingOrder !== nextOrder) {
     await db.settings.put({ key: "team", value: filled.team });
   }
 }

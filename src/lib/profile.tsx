@@ -7,7 +7,7 @@ export type ProfileId = "levent" | "rana" | "amir";
 const KEY = "fussga-profile";
 
 export const profileLanguages: Record<ProfileId, Lang[]> = {
-  levent: ["en", "tr"],
+  levent: ["en", "ar", "tr"],
   rana: ["ar", "en"],
   amir: ["ar", "en"],
 };
@@ -55,8 +55,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setProfile(next);
     writeProfile(next);
     const allowed = profileLanguages[next];
-    // A language the user picked with the toggle is kept (all three languages are always offered).
-    if (readManualLang()) return;
+    const manual = readManualLang();
+    if (manual && allowed.includes(manual)) return;
     if (options?.resetLang || !allowed.includes(lang)) setLang(profileDefaultLang[next]);
   }, [lang, setLang]);
 
@@ -86,12 +86,19 @@ export function useProfile() {
 }
 
 export const profileInfo: Record<ProfileId, { nameEn: string; nameAr: string; langs: string; photos: string[]; report: ProfileId }> = {
-  levent: { nameEn: "Levent KÖKLÜ", nameAr: "ليفنت كوكلو", langs: "EN/TR", photos: ["levent"], report: "levent" },
+  levent: { nameEn: "Levent KÖKLÜ", nameAr: "ليفنت كوكلو", langs: "EN/AR/TR", photos: ["levent"], report: "levent" },
   rana: { nameEn: "Rana El Khatib", nameAr: "رنا الخطيب", langs: "AR/EN", photos: ["rana"], report: "rana" },
   amir: { nameEn: "Amir RASHED", nameAr: "أمير راشد", langs: "AR/EN", photos: ["amir"], report: "amir" },
 };
 
 export const PROFILE_ORDER: ProfileId[] = ["levent", "rana", "amir"];
+
+/** Shared display order whenever all three people appear together: Levent, Rana, then Amir. */
+export function sortTeam<T extends { id: string }>(list: T[]): T[] {
+  const rank = new Map(PROFILE_ORDER.map((id, i) => [id, i]));
+  return [...list].sort((a, b) => (rank.get(a.id as ProfileId) ?? 99) - (rank.get(b.id as ProfileId) ?? 99));
+}
+
 
 export function teamPhoto(id: string) {
   return `${import.meta.env.BASE_URL}team/${id}.jpg`;

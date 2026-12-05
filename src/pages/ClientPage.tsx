@@ -14,6 +14,7 @@ import { resolveFair } from "../lib/fairs";
 import { mmRangeText } from "../lib/sizeText";
 import { previewUrl, revokePreviewUrl } from "../lib/binary";
 import { useI18n } from "../lib/i18n";
+import { triText } from "../lib/localeText";
 import type { ReportModel } from "../lib/report";
 import type { Client, Fair, OrderLine, ReportVariant } from "../lib/types";
 import { RiskBadge } from "../components/RiskBadge";
@@ -101,7 +102,7 @@ export function ClientPage() {
 
   const deepSummary = {
     ...client,
-    fair: lang === "ar" ? fair.nameAr || fair.nameEn : fair.nameEn,
+    fair: triText(lang, { en: fair.nameEn, ar: fair.nameAr }),
     enteredBy: client.createdBy ? client.createdBy[0].toUpperCase() + client.createdBy.slice(1) : "",
     clientId: client.id,
   };
@@ -221,8 +222,8 @@ export function ClientPage() {
         <div className="mt-3 space-y-2">
           {orders.map((order) => (
             <article key={order.id} className="rounded-2xl bg-cream p-3 text-sm">
-              <p className="font-semibold">{order.snapshot?.productEn}{order.snapshot?.productAr ? ` · ${order.snapshot?.productAr}` : ""}</p>
-              <p className="text-crimson-900/70">{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", ")].filter(Boolean).join(" · ")}{[order.snapshot?.varietyEn, order.snapshot?.packingEn, order.snapshot?.gradeEn, (order.snapshot?.sizes ?? []).map((size) => size.en).join(", ")].filter(Boolean).length && mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent") ? " · " : ""}{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent") ? <bdi dir="ltr">{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, "levent")}</bdi> : null}</p>
+              <p className="font-semibold">{triText(lang, { en: order.snapshot?.productEn, ar: order.snapshot?.productAr, tr: order.snapshot?.productTr })}</p>
+              <p className="text-crimson-900/70">{[triText(lang, { en: order.snapshot?.varietyEn, ar: order.snapshot?.varietyAr, tr: order.snapshot?.varietyTr }), triText(lang, { en: order.snapshot?.packingEn, ar: order.snapshot?.packingAr, tr: order.snapshot?.packingTr }), triText(lang, { en: order.snapshot?.gradeEn, ar: order.snapshot?.gradeAr, tr: order.snapshot?.gradeTr }), (order.snapshot?.sizes ?? []).map((size) => triText(lang, size)).filter(Boolean).join(", ")].filter(Boolean).join(" · ")}{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, lang === "ar" ? "rana" : lang === "tr" ? "levent" : "levent") ? <> · <bdi dir="ltr">{mmRangeText(order.sizeMinMm ?? order.snapshot.sizeMinMm, order.sizeMaxMm ?? order.snapshot.sizeMaxMm, lang === "ar" ? "rana" : "levent")}</bdi></> : null}</p>
               <p className="font-semibold">{[order.quantity, order.unit === "tons" ? t.unitTon : order.unit === "container40" || order.unit === "containers" ? t.unitC40 : order.unit === "container20" ? t.unitC20 : order.unit].filter(Boolean).join(" ")}</p>
               {(order.price || order.period || order.notes) && <p className="text-crimson-900/70">{[order.price && `${order.price} ${order.currency} ${order.incoterm}`, order.period, order.notes].filter(Boolean).join(" · ")}</p>}
               {order.port && <p className="text-crimson-900/70">{order.port}</p>}

@@ -5,6 +5,7 @@ import { Logo } from "./Logo";
 import { featuredFairId } from "../lib/fairs";
 import { db } from "../lib/db";
 import { useI18n, writeManualLang } from "../lib/i18n";
+import { languagesForContext } from "../lib/localeText";
 import { PROFILE_ORDER, profileInfo, teamPhoto, useProfile, type ProfileId } from "../lib/profile";
 import type { Lang } from "../lib/types";
 import { FlagPair } from "./Flags";
@@ -33,19 +34,27 @@ function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: str
 
 function LanguageToggle({ compact = false }: { compact?: boolean }) {
   const { lang, setLang } = useI18n();
-  // All three languages are always offered so the manual toggle works on every page.
-  const languages: Lang[] = ["en", "ar", "tr"];
+  const { profile } = useProfile();
+  const location = useLocation();
+  const languages = languagesForContext(location.pathname, location.search, profile);
   return (
-    <div className={`inline-flex rounded-full border border-gold-300/40 bg-white/5 p-0.5 ${compact ? "text-xs" : "text-sm"}`} role="group" aria-label="Language">
+    <div
+      dir="ltr"
+      data-testid="lang-toggle"
+      className={`inline-flex items-center rounded-full border border-gold-300/50 bg-crimson-950/80 p-0.5 shadow-sm ${compact ? "text-xs" : "text-sm"}`}
+      role="group"
+      aria-label="Language"
+    >
       {languages.map((code) => (
         <button
           key={code}
           type="button"
+          data-testid={`lang-${code}`}
           aria-pressed={lang === code}
           onClick={() => { writeManualLang(code); setLang(code); }}
-          className={`min-h-9 rounded-full px-2.5 font-semibold transition min-[400px]:px-3 ${lang === code ? "bg-gold-300 text-crimson-950" : "text-gold-100/85 hover:text-white"}`}
+          className={`inline-flex min-h-11 items-center justify-center rounded-full font-semibold transition ${languages.length > 2 ? "min-w-10 px-2" : "min-w-11 px-2.5 min-[400px]:px-3"} ${lang === code ? "bg-gold-300 text-crimson-950" : "text-gold-100/90 hover:text-white"}`}
         >
-          {langLabel[code]}
+          {compact && code === "ar" ? "AR" : langLabel[code]}
         </button>
       ))}
     </div>
@@ -150,13 +159,13 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#F8F3EA]">
       {/* Fixed right sidebar (desktop / tablet) — stays on the right in RTL and LTR */}
-      <aside dir="ltr" className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col bg-gradient-to-b from-crimson-900 to-crimson-950 px-4 py-5 text-gold-100 shadow-2xl lg:flex">
+      <aside dir="ltr" className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col bg-gradient-to-b from-crimson-900 to-crimson-950 px-4 py-5 text-gold-100 shadow-2xl lg:flex" style={{ paddingTop: "calc(env(safe-area-inset-top) + 1rem)" }}>
+        <div className="mb-4 flex justify-end"><LanguageToggle /></div>
         <div dir="auto">
           <Link to="/" aria-label={t.home} className="block px-2 pb-5"><Logo /></Link>
           <div className="mb-5"><NavItems featuredId={featuredId} /></div>
           <ProfileSwitcher />
         </div>
-        <div className="mt-auto px-2 pt-4"><LanguageToggle /></div>
       </aside>
 
       {/* Mobile drawer from the right */}
@@ -171,13 +180,15 @@ export function Layout({ children }: { children: ReactNode }) {
           style={{ paddingTop: "calc(env(safe-area-inset-top) + 1rem)" }}
         >
           <div dir="auto" className="flex h-full flex-col">
-            <div className="flex items-center justify-between px-2 pb-5">
+            <div className="flex items-center gap-2 px-2 pb-5">
               <Logo />
-              <button type="button" aria-label={t.closeMenu} onClick={() => setDrawer(false)} className="flex h-10 w-10 items-center justify-center rounded-full border border-gold-300/40 text-xl">×</button>
+              <div className="ms-auto flex items-center gap-2">
+                {drawer ? <LanguageToggle compact /> : null}
+                <button type="button" aria-label={t.closeMenu} onClick={() => setDrawer(false)} className="flex h-11 w-11 items-center justify-center rounded-full border border-gold-300/40 text-xl">×</button>
+              </div>
             </div>
             <NavItems featuredId={featuredId} onNavigate={() => setDrawer(false)} />
             <div className="mt-5"><ProfileSwitcher onNavigate={() => setDrawer(false)} /></div>
-            <div className="mt-auto pt-4"><LanguageToggle /></div>
           </div>
         </aside>
       </div>
@@ -199,7 +210,6 @@ export function Layout({ children }: { children: ReactNode }) {
               <Link to="/" className="shrink-0" aria-label={t.home}>
                 <Logo compact={!isHome} />
               </Link>
-              <FlagPair size="h-3 min-[360px]:h-3.5 min-[420px]:h-4" className="shrink-0" />
             </div>
             {profileName && (
               <Link to={`/${profile}`} className="hidden items-center gap-2 rounded-full bg-white/10 px-2 py-1 text-xs font-semibold lg:inline-flex">
@@ -210,16 +220,16 @@ export function Layout({ children }: { children: ReactNode }) {
             <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               {/* Non-home pages have a Back button: hide header flags on narrow phones (hero keeps its flags). */}
               <FlagPair size="h-4 sm:h-5" className="me-0.5 hidden lg:inline-flex" />
-              <div className="lg:hidden"><LanguageToggle compact /></div>
               <button
                 type="button"
                 aria-label={t.menu}
                 aria-expanded={drawer}
                 onClick={() => setDrawer(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-gold-300/50 min-[375px]:h-10 min-[375px]:w-10 lg:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-gold-300/50 lg:hidden"
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
+              <div className="lg:hidden"><LanguageToggle compact /></div>
             </div>
           </div>
           <div className="bg-crimson-950/40 px-4 py-1 text-center text-[11px] tracking-wide text-gold-200">
