@@ -138,7 +138,7 @@ async function warmFonts() {
   try {
     await Promise.race([
       Promise.all(specs.map((s) => fonts.load(s, "Aa").catch(() => []))),
-      new Promise((resolve) => window.setTimeout(resolve, 2500)),
+      new Promise((resolve) => window.setTimeout(resolve, 6000)),
     ]);
   } catch { /* system fonts will be used */ }
 }

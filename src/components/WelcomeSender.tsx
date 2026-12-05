@@ -93,7 +93,7 @@ export function WelcomeSender({ client }: { client: Client }) {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeModal(); };
     window.addEventListener("keydown", onKey);
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open]);
@@ -108,6 +108,14 @@ export function WelcomeSender({ client }: { client: Client }) {
       if ((error as Error)?.name === "AbortError") return;
       setShareProblem(true); // fall back to download / long-press
     }
+  }
+
+  function closeModal() {
+    setOpen(false);
+    setPrepared(null);
+    setPhase("preparing");
+    setShared(false);
+    setShareProblem(false);
   }
 
   const disabled = phones.length === 0;
@@ -128,14 +136,14 @@ export function WelcomeSender({ client }: { client: Client }) {
       {disabled && <p data-testid="welcome-nophone" className="text-center text-xs font-semibold text-crimson-800">{t.welcomeNoPhone}</p>}
 
       {open && createPortal(
-        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 p-3" role="dialog" aria-modal="true" data-testid="welcome-modal" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 p-3" role="dialog" aria-modal="true" data-testid="welcome-modal" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
           <div className="mx-auto my-2 w-full max-w-md space-y-3 rounded-3xl bg-white p-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="font-serif text-2xl text-crimson-800">{t.welcomeTitle}</h2>
                 <p className="text-xs text-crimson-900/60">{t.welcomeFrom}: <bdi>{senderName}</bdi></p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} data-testid="welcome-close" className="min-h-10 shrink-0 rounded-xl border border-crimson-900/15 px-3 text-sm font-semibold text-crimson-800">{t.welcomeClose}</button>
+              <button type="button" onClick={closeModal} data-testid="welcome-close" className="min-h-10 shrink-0 rounded-xl border border-crimson-900/15 px-3 text-sm font-semibold text-crimson-800">{t.welcomeClose}</button>
             </div>
 
             {phase === "preparing" && <p data-testid="welcome-preparing" className="rounded-2xl bg-cream p-6 text-center text-sm text-crimson-900/70">{t.welcomePreparing}</p>}
