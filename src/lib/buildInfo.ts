@@ -1,5 +1,5 @@
 /** User-visible app version. Never includes the word "cloud". */
-export const DISPLAY_BUILD = "2026-12-05-AL RASHED-20d";
+export const DISPLAY_BUILD = "2026-12-05-AL RASHED-20e";
 
 /** Read the deploy marker and show it without the word "cloud". */
 export function displayBuild(raw?: string | null): string {

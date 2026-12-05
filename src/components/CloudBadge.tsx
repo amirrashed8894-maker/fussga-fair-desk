@@ -37,34 +37,67 @@ function fmt(ts: number | undefined, lang: string) {
   try { return new Date(ts).toLocaleString(lang === "ar" ? "ar-EG" : lang === "tr" ? "tr-TR" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }); } catch { return new Date(ts).toISOString(); }
 }
 
-/** Build 20: Settings cloud status + build number. */
+const STATUS = {
+  title: { ar: "حالة الحفظ", en: "Sync status", tr: "Senkronizasyon" },
+  build: { ar: "رقم الإصدار", en: "Build", tr: "Sürüm" },
+  connection: { ar: "الاتصال", en: "Connection", tr: "Bağlantı" },
+  online: { ar: "متصل", en: "online", tr: "çevrimiçi" },
+  offline: { ar: "غير متصل", en: "offline", tr: "çevrimdışı" },
+  waiting: { ar: "في انتظار الرفع", en: "Waiting to upload", tr: "Yükleme bekleniyor" },
+  savedClients: { ar: "العملاء المحفوظون", en: "Saved clients", tr: "Kayıtlı müşteriler" },
+  lastUpload: { ar: "آخر رفع ناجح", en: "Last successful upload", tr: "Son başarılı yükleme" },
+  lastDownload: { ar: "آخر مزامنة واردة", en: "Last download", tr: "Son indirme" },
+  lastError: { ar: "آخر خطأ: ", en: "Last error: ", tr: "Son hata: " },
+  syncNow: { ar: "مزامنة الآن", en: "Sync now", tr: "Şimdi senkronize et" },
+  syncing: { ar: "جارٍ المزامنة…", en: "Syncing…", tr: "Senkronize ediliyor…" },
+} as const;
+
+function locale(lang: string): "ar" | "en" | "tr" {
+  return lang === "en" || lang === "tr" ? lang : "ar";
+}
+
+/** Strip technical words so a raw error never shows 'cloud' / 'السحابة' / 'bulut' on Settings. */
+function sanitizeStatusError(msg: string) {
+  return msg
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/fussga-?cloud/gi, "sync")
+    .replace(/\bclouds?\b/gi, "sync")
+    .replace(/السحاب[ةه]?/g, "الحفظ")
+    .replace(/bulut\w*/gi, "senkronizasyon")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Settings sync/save status + build number. No user-visible 'cloud'. */
 export function CloudStatusPanel({ build }: { build: string }) {
   const { lang } = useI18n();
   useCloudTick();
   const st = readCloudStatus();
   const q = readCloudQueue();
-  const ar = lang !== "en" && lang !== "tr";
+  const l = locale(lang);
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
   const [busy, setBusy] = useState(false);
+  const err = st.lastError ? sanitizeStatusError(st.lastError) : "";
   return (
-    <div className="rounded-3xl bg-white p-4 text-sm" data-testid="cloud-status">
-      <h2 className="mb-2 text-base font-semibold text-crimson-800">{ar ? "السحابة" : lang === "tr" ? "Bulut" : "Cloud"}</h2>
+    <div className="rounded-3xl bg-white p-4 text-sm" data-testid="sync-status">
+      <h2 className="mb-2 text-base font-semibold text-crimson-800">{STATUS.title[l]}</h2>
       <dl className="space-y-1">
-        <div className="flex justify-between gap-3"><dt>{ar ? "رقم الإصدار" : "Build"}</dt><dd data-testid="build-number" className="font-mono">{displayBuild(build)}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ar ? "الاتصال" : "Connection"}</dt><dd>{online ? (ar ? "متصل" : "online") : (ar ? "غير متصل" : "offline")}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ar ? "في انتظار الرفع" : "Waiting to upload"}</dt><dd>{q.length}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ar ? "عملاء في السحابة" : "Clients in cloud"}</dt><dd>{st.cloudClients ?? "—"}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ar ? "آخر رفع ناجح" : "Last successful upload"}</dt><dd>{fmt(st.lastOkAt, lang)}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ar ? "آخر تنزيل من السحابة" : "Last download from cloud"}</dt><dd>{fmt(st.lastPullAt, lang)}</dd></div>
-        {st.lastError && <div className="text-amber-800">{ar ? "آخر خطأ: " : "Last error: "}{st.lastError}</div>}
+        <div className="flex justify-between gap-3"><dt>{STATUS.build[l]}</dt><dd data-testid="build-number" className="font-mono">{displayBuild(build)}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{STATUS.connection[l]}</dt><dd>{online ? STATUS.online[l] : STATUS.offline[l]}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{STATUS.waiting[l]}</dt><dd>{q.length}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{STATUS.savedClients[l]}</dt><dd>{st.cloudClients ?? "—"}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{STATUS.lastUpload[l]}</dt><dd>{fmt(st.lastOkAt, lang)}</dd></div>
+        <div className="flex justify-between gap-3"><dt>{STATUS.lastDownload[l]}</dt><dd>{fmt(st.lastPullAt, lang)}</dd></div>
+        {err ? <div className="text-amber-800">{STATUS.lastError[l]}{err}</div> : null}
       </dl>
       <button
         type="button"
+        data-testid="sync-now"
         className="mt-3 min-h-11 rounded-xl bg-crimson-800 px-4 text-sm font-semibold text-white disabled:opacity-50"
         disabled={busy}
         onClick={async () => { setBusy(true); try { const m = await import("../lib/cloud"); await m.syncCloud("settings"); await m.pullCloud("settings"); await m.migrateLocalToCloud(); } finally { setBusy(false); } }}
       >
-        {busy ? (ar ? "جارٍ المزامنة…" : "Syncing…") : (ar ? "مزامنة الآن" : "Sync now")}
+        {busy ? STATUS.syncing[l] : STATUS.syncNow[l]}
       </button>
     </div>
   );

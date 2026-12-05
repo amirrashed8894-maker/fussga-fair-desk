@@ -40,8 +40,16 @@ export function subscribeOcrLog(fn: () => void) {
   return () => { listeners.delete(fn); };
 }
 
+export function sanitizeVisibleLog(s: string): string {
+  return s
+    .replace(/fussga-?cloud/gi, "sync")
+    .replace(/\bclouds?\b/gi, "sync")
+    .replace(/السحاب[ةه]?/g, "الحفظ")
+    .replace(/bulut\w*/gi, "senkronizasyon");
+}
+
 export function formatOcrLog(list: OcrLogEntry[] = entries): string {
-  return list.map((e) => `${new Date(e.t).toLocaleTimeString("en-GB", { hour12: false })}  ${e.msg}`).join("\n");
+  return list.map((e) => `${new Date(e.t).toLocaleTimeString("en-GB", { hour12: false })}  ${sanitizeVisibleLog(e.msg)}`).join("\n");
 }
 
 /** Device facts useful for diagnosing OCR on phones (no personal data). */

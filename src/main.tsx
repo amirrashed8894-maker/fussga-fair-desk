@@ -36,7 +36,7 @@ function Boot() {
         ["seed", () => ensureSeed(), 8000],
       ];
       // Build 20: cloud sync runs independently of the local storage steps (plain fetch, works in Lockdown).
-      void import("./lib/cloud").then((m) => m.startCloudSync()).catch((error) => ocrLog(`boot: cloud sync could not start ${String(error)}`));
+      void import("./lib/cloud").then((m) => m.startCloudSync()).catch((error) => ocrLog(`boot: sync could not start ${String(error)}`));
       for (const [label, step, ms] of steps) {
         if (cancelled) return;
         try {

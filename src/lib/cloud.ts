@@ -269,7 +269,7 @@ export async function syncCloud(reason = "manual"): Promise<number> {
     writeCloudQueue(left);
     if (anyOk) patchStatus({ lastOkAt: Date.now(), lastError: left.length ? lastErr : undefined });
     else if (lastErr) patchStatus({ lastError: lastErr, lastErrorAt: Date.now() });
-    ocrLog(`cloud: sync (${reason}) done ${done.size}, left ${left.length}${lastErr ? ", error " + lastErr : ""}`);
+    ocrLog(`sync: upload (${reason}) done ${done.size}, left ${left.length}${lastErr ? ", error " + lastErr : ""}`);
     return left.length;
   } finally {
     syncing = false;
@@ -341,13 +341,13 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
     // Clients that came from the cloud (and have no local change waiting) count as saved in the cloud.
     for (const c of live) if (!queuedSaves.has(String(c.id))) markSynced(String(c.id), Number(c.updatedAt ?? 0));
     patchStatus({ lastPullAt: Date.now(), cloudClients: live.length });
-    ocrLog(`cloud: pull (${reason}) ${live.length} clients, ${cloudDeleted.size} deleted`);
+    ocrLog(`sync: pull (${reason}) ${live.length} clients, ${cloudDeleted.size} deleted`);
     emit();
     return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     patchStatus({ lastError: msg, lastErrorAt: Date.now() });
-    ocrLog(`cloud: pull failed ${msg}`);
+    ocrLog(`sync: pull failed ${msg}`);
     return false;
   } finally {
     pulling = false;
@@ -389,7 +389,7 @@ export async function migrateLocalToCloud(): Promise<number> {
   const q = readCloudQueue();
   for (const c of todo) q.push({ kind: "save", id: String(c.id), at: Date.now() });
   writeCloudQueue(q);
-  ocrLog(`cloud: queued ${todo.length} local clients for upload`);
+  ocrLog(`sync: queued ${todo.length} local clients for upload`);
   const left = await syncCloud("migrate");
   if (!left) patchStatus({ migratedAt: Date.now() });
   return todo.length;
