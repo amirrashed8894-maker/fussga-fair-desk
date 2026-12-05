@@ -58,7 +58,10 @@ async function remoteOcrOnce(upload: Blob, timeoutMs: number): Promise<string> {
     const res = await fetch(REMOTE_OCR_ENDPOINT, { method: "POST", body: form, signal: controller.signal });
     if (!res.ok) throw new RemoteOcrError(`HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
     const data = (await res.json()) as OcrSpaceResponse;
-    const text = (data.ParsedResults ?? []).map((r) => r.ParsedText ?? "").join("\n").trim();
+    // Build 20j: the demo key prepends "[Note: the 'helloworld' demo key is for testing only ... https://ocr.space/...]" to the text.
+    const text = (data.ParsedResults ?? []).map((r) => r.ParsedText ?? "").join("\n")
+      .replace(/^\s*\[Note:[^\]]*\]\s*/gim, "")
+      .trim();
     ocrLog(`server OCR: HTTP ${res.status}, exit ${data.OCRExitCode}, ${text.length} chars, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     if (!text) {
       const err = Array.isArray(data.ErrorMessage) ? data.ErrorMessage.join("; ") : data.ErrorMessage;

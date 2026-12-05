@@ -145,6 +145,25 @@ const LABEL_MOBILE_RE = /^\s*(?:mobile|mobil|mob|cell|gsm|cep|m|جوال|موب�
 const LABEL_WA_RE = /^\s*(?:whats?\s*app|wa|واتس|واتساب)(?:\s*[:.\-]\s*|\s+(?=[+(\d]))/i;
 const FAX_RE = /\bfax\b|فاكس/i;
 
+/** Build 20j: field labels printed on cards. They are never a company or a name. */
+const LABEL_WORD = "e-?mail|e\\.?\\s?mail|mail|web(?:site)?|www|url|site|tel(?:ephone)?|telefon|phone|mobile|mobil|mob|cell|gsm|cep|fax|address|addr|adres|office|direct|whats?\\s*app|skype|linkedin|contact|ph|tlf|بريد|إيميل|ايميل|موقع|هاتف|تليفون|جوال|موبايل|فاكس|عنوان|واتساب";
+const LABEL_ONLY_RE = new RegExp(`^(?:${LABEL_WORD})(?:\\s*(?:[:.\\-/|]\\s*)?(?:${LABEL_WORD}))*\\s*[:.\\-]*$`, "i");
+const LEADING_LABEL_RE = new RegExp(`^(?:${LABEL_WORD})\\s*[:.\\-]\\s*`, "i");
+export function isLabelWord(value: string): boolean {
+  return LABEL_ONLY_RE.test(value.trim().replace(/[\s:;.\-|]+$/g, "").trim());
+}
+/** Build 20j: OCR noise ("EEE EEE ——m—m—m———S=S—SSS") is never a company or a name. */
+export function isNoise(value: string): boolean {
+  const compact = value.replace(/\s/g, "");
+  if (compact.length < 2) return true;
+  const letters = (compact.match(/[\p{L}]/gu) ?? []).length;
+  if (letters / compact.length < 0.8) return true;
+  const words = value.split(/\s+/).filter(Boolean);
+  const real = words.filter((w) => /[\p{L}]{2,}/u.test(w) && !/^(.)\1+$/iu.test(w));
+  return real.length === 0 || real.length < Math.ceil(words.length / 2);
+}
+const isAllCaps = (value: string) => /[A-Z]{2}/.test(value) && value === value.toUpperCase() && !/[a-z]/.test(value);
+
 const SALUTATION_RE = /^(mr|mrs|ms|miss|dr|eng|prof|ing|müh|sayın)\.?\s+/i;
 
 const TITLE_WORDS = /(manager|director|owner|buyer|purchas|sales|ceo|cfo|coo|cto|founder|officer|head of|president|chairman|partner|executive|supervisor|coordinator|specialist|consultant|engineer|representative|müdür|müdür[üu]|mudur|genel müdür|ihracat|satın alma|satış|sahibi|ortak|yönetici|مدير|مديرة|مالك|مالكة|صاحب|صاحبة|مشتريات|رئيس|مسؤول|مهندس|تنفيذي)/i;
@@ -333,11 +352,13 @@ export function parseCardText(raw: string): ParsedCard {
       .replace(LABEL_MOBILE_RE, "")
       .replace(LABEL_PHONE_RE, "")
       .replace(/^[\s|:;,-]+|[\s|:;,-]+$/g, "")
+      .replace(LEADING_LABEL_RE, "")
       .trim();
+  const cleanLeftover = (line: string) => { const s = stripContacts(line); return isLabelWord(s) ? "" : s; };
 
   lines.forEach((line, index) => {
     EMAIL_RE.lastIndex = 0; URL_RE.lastIndex = 0; PHONE_RE.lastIndex = 0;
-    const stripped = stripContacts(line);
+    const stripped = cleanLeftover(line);
     if (!stripped || stripped.length < 2 || !/[\p{L}]/u.test(stripped)) {
       consumed.add(index);
       return;
@@ -371,7 +392,7 @@ export function parseCardText(raw: string): ParsedCard {
   });
 
   const leftovers = lines
-    .map((line, i) => ({ i, text: consumed.has(i) ? "" : stripContacts(line) }))
+    .map((line, i) => ({ i, text: consumed.has(i) ? "" : cleanLeftover(line) }))
     .filter((row) => row.text.length > 1 && row.text.length < 70 && /[\p{L}]/u.test(row.text));
 
   const nameRows = leftovers.filter((row) => isLikelyName(row.text));
@@ -385,12 +406,15 @@ export function parseCardText(raw: string): ParsedCard {
     if (ARABIC_RE.test(pick.text)) arabicName = pick.text;
     else latinName = pick.text;
   }
-  latinName = latinName.replace(SALUTATION_RE, "");
+  latinName = latinName.replace(SALUTATION_RE, "").replace(/\bAI(?=-[A-Z])/g, "Al");
+  if (isLabelWord(latinName) || (latinName && isNoise(latinName))) latinName = "";
+  if (isLabelWord(arabicName)) arabicName = "";
 
   if (!companies.length) {
     // Largest leftover that is not the name, often the logo text / company.
-    const candidate = leftovers.find((row) => row.text !== latinName && row.text !== arabicName && row.text.split(/\s+/).length <= 6);
-    if (candidate && !TITLE_WORDS.test(candidate.text)) companies.push(candidate.text);
+    const ok = (row: { text: string }) => row.text !== latinName && row.text !== arabicName && row.text.split(/\s+/).length <= 6 && !isLabelWord(row.text) && !isNoise(row.text) && !TITLE_WORDS.test(row.text) && !/\d/.test(row.text);
+    const candidate = leftovers.find((row) => ok(row) && isAllCaps(row.text)) ?? leftovers.find((row) => ok(row) && !(latinName && /^[A-Z][a-z]+ [A-Z]/.test(row.text)));
+    if (candidate) companies.push(candidate.text);
   }
 
   if (!country) {
@@ -413,13 +437,14 @@ export function parseCardText(raw: string): ParsedCard {
 
   const latinTitle = titles.find((line) => LATIN_RE.test(line) && !ARABIC_RE.test(line));
   const arabicTitle = titles.find((line) => ARABIC_RE.test(line));
-  const latinCompany = companies.find((line) => LATIN_RE.test(line));
-  const arabicCompany = companies.find((line) => ARABIC_RE.test(line) && line !== latinCompany);
+  const goodCompanies = companies.filter((line) => !isLabelWord(line) && !isNoise(line));
+  const latinCompany = goodCompanies.find((line) => LATIN_RE.test(line) && isAllCaps(line)) ?? goodCompanies.find((line) => LATIN_RE.test(line));
+  const arabicCompany = goodCompanies.find((line) => ARABIC_RE.test(line) && line !== latinCompany);
 
   return {
     fullName: joinPair(latinName, arabicName),
     jobTitle: joinPair(latinTitle ?? titles[0], arabicTitle && arabicTitle !== (latinTitle ?? titles[0]) ? arabicTitle : ""),
-    company: joinPair(latinCompany ?? companies[0], arabicCompany),
+    company: joinPair(latinCompany ?? goodCompanies[0], arabicCompany),
     country,
     city,
     phone: fixedPhones.join(" · "),

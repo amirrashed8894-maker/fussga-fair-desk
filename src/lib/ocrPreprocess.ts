@@ -97,7 +97,47 @@ export async function cropLower(blob: Blob, fromRatio = 0.45): Promise<Blob> {
   return out ?? blob;
 }
 
-export type PreparedCard = { blob: Blob; cropped: boolean; width: number; height: number };
+/**
+ * Build 20j: cards often print the company name in white on a dark band at the top, which Tesseract reads as
+ * garbage. Crop the top band; when it is dark, return it inverted (dark text on light), else null.
+ */
+export async function cropDarkTopInverted(blob: Blob, maxRatio = 0.4): Promise<Blob | null> {
+  const bitmap = await loadBitmap(blob);
+  const limit = Math.max(1, Math.round(bitmap.height * maxRatio));
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = limit;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) { bitmap.close(); return null; }
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, bitmap.width, limit, 0, 0, bitmap.width, limit);
+  const fullHeight = bitmap.height;
+  bitmap.close();
+  const image = ctx.getImageData(0, 0, canvas.width, limit);
+  const d = image.data;
+  const w = canvas.width;
+  // Contiguous dark rows from the very top (the header band); its height ends where rows turn light again.
+  let end = 0;
+  for (let y = 0; y < limit; y++) {
+    let sum = 0;
+    for (let x = 0; x < w; x += 4) { const i = (y * w + x) * 4; sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+    const mean = sum / Math.ceil(w / 4);
+    if (mean < 135) end = y + 1; else if (y - end > 6) break;
+  }
+  if (end < fullHeight * 0.05) return null;
+  const band = document.createElement("canvas");
+  band.width = w;
+  band.height = end;
+  const bctx = band.getContext("2d");
+  if (!bctx) return null;
+  const crop = ctx.getImageData(0, 0, w, end);
+  for (let i = 0; i < crop.data.length; i += 4) { crop.data[i] = 255 - crop.data[i]; crop.data[i + 1] = 255 - crop.data[i + 1]; crop.data[i + 2] = 255 - crop.data[i + 2]; }
+  bctx.putImageData(crop, 0, 0);
+  return await new Promise<Blob | null>((resolve) => band.toBlob(resolve, "image/png"));
+}
+
+export type PreparedCard = { blob: Blob; cropped: boolean; width: number; height: number; /** Same crop in colour (Build 20j): white-on-dark headers stay readable for the server OCR. */ colorBlob?: Blob };
 
 /**
  * Prepare a phone photo for OCR:
@@ -132,6 +172,16 @@ export async function prepareCardForOcr(blob: Blob, maxLongEdge = 1600): Promise
   } catch {
     rect = null;
   }
+  // Build 20j: the detector only finds the light "paper" part, so a coloured header/footer band printed at the
+  // card edge (often holding the company name) was cut off. When the rectangle is close to an image edge, snap to it.
+  if (rect) {
+    let x0 = rect.x, y0 = rect.y, x1 = rect.x + rect.width, y1 = rect.y + rect.height;
+    if (y0 <= rect.height * 0.25) y0 = 0;
+    if (x0 <= rect.width * 0.2) x0 = 0;
+    if (h - y1 <= rect.height * 0.25) y1 = h;
+    if (w - x1 <= rect.width * 0.2) x1 = w;
+    rect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  }
   const sx = rect ? rect.x : 0, sy = rect ? rect.y : 0;
   const sw = rect ? rect.width : w, sh = rect ? rect.height : h;
   const cropLong = Math.max(sw, sh);
@@ -149,9 +199,11 @@ export async function prepareCardForOcr(blob: Blob, maxLongEdge = 1600): Promise
   octx.imageSmoothingEnabled = true;
   octx.imageSmoothingQuality = "high";
   octx.drawImage(base, sx, sy, sw, sh, 0, 0, ow, oh);
+  let colorBlob: Blob | undefined;
+  try { colorBlob = (await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/jpeg", 0.88))) ?? undefined; } catch { colorBlob = undefined; }
   enhance(octx, ow, oh);
   const outBlob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
-  return { blob: outBlob ?? blob, cropped: Boolean(rect), width: ow, height: oh };
+  return { blob: outBlob ?? blob, cropped: Boolean(rect), width: ow, height: oh, colorBlob };
 }
 
 type CropRectLike = { x: number; y: number; width: number; height: number };

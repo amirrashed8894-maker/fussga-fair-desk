@@ -145,9 +145,11 @@ export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgres
   onProgress?.({ status: "starting", progress: 0 });
   const { prepareCardForOcr } = await import("./ocrPreprocess");
   let preparedBlob = blob;
+  let remoteBlob: Blob = blob;
   try {
     const prepared = await prepareCardForOcr(blob, 1200);
     preparedBlob = prepared.blob;
+    // Build 20j: the server OCR gets the ORIGINAL colour image (the grayscale/cropped copy lost the white-on-dark company header).
     ocrLog(`prepared image: ${prepared.width}x${prepared.height}, card cropped: ${prepared.cropped ? "yes" : "no"}`);
   } catch (error) {
     ocrLog(`prepare failed, using original: ${error instanceof Error ? error.message : String(error)}`);
@@ -206,7 +208,7 @@ export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgres
       remoteStarted = true;
       ocrLog(`server OCR: starting (${why})`);
       onProgress?.({ status: "server ocr", progress: 0 });
-      void import("./ocrRemote").then(({ remoteOcr }) => remoteOcr(preparedBlob)).then(
+      void import("./ocrRemote").then(({ remoteOcr }) => remoteOcr(remoteBlob)).then(
         (text) => finish(text, "server"),
         (error) => { remoteFailed = true; fail("server", error); },
       );
@@ -252,7 +254,7 @@ export async function recognizeCard(blob: Blob, onProgress?: (update: OcrProgres
 }
 
 async function recognizeLocal(preparedBlob: Blob, onProgress: ((update: OcrProgress) => void) | undefined, deadline: number) {
-  const { rotateBlob, cropLower } = await import("./ocrPreprocess");
+  const { rotateBlob, cropLower, cropDarkTopInverted } = await import("./ocrPreprocess");
   const worker = await getOcrWorker(onProgress, "eng");
   let best = { text: "", value: -1, junk: true };
   const first = await worker.recognize(preparedBlob);
@@ -282,6 +284,29 @@ async function recognizeLocal(preparedBlob: Blob, onProgress: ((update: OcrProgr
       if (score(araText, result.data.confidence ?? 0) > best.value) text = araText;
     } catch (error) {
       ocrLog(`ara pass failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  // Build 20j: white-on-dark header band (company name): read it inverted and put clean lines first.
+  if (deadline - Date.now() > 6000) {
+    try {
+      const band = await cropDarkTopInverted(preparedBlob, 0.4);
+      if (band) {
+        const result = await worker.recognize(band);
+        const lines = (result.data.text ?? "")
+          .split("\n")
+          .map((line) => line.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim())
+          .filter((line) => {
+            const letters = (line.match(/[A-Za-z\u00C0-\u024F\u0600-\u06FF]/g) ?? []).length;
+            const compact = line.replace(/\s/g, "").length;
+            return line.length >= 4 && compact > 0 && letters / compact >= 0.85 && /[A-Za-z\u00C0-\u024F\u0600-\u06FF]{3}/.test(line) && !/^(.)\1+$/.test(line.replace(/\s/g, ""));
+          });
+        if (lines.length) {
+          ocrLog(`local engine: inverted header pass found ${lines.length} line(s)`);
+          text = `${lines.join("\n")}\n${text.replace(/^\s+/, "")}`;
+        }
+      }
+    } catch (error) {
+      ocrLog(`header pass failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (!ADDRESS_LINE_RE.test(text) && deadline - Date.now() > 6000) {

@@ -137,6 +137,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const { profile } = useProfile();
   const [online, setOnline] = useState(navigator.onLine);
   const [drawer, setDrawer] = useState(false);
+  // Build 20j: every page change starts at the top, under the sticky header (after a save the old scroll
+  // position used to leave the new page's title cut off).
+  useEffect(() => {
+    try { window.scrollTo(0, 0); } catch { /* ignore */ }
+  }, [location.pathname]);
 
   useEffect(() => {
     const on = () => setOnline(true);
@@ -237,7 +242,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-4xl px-4 py-5 pb-40 lg:pb-16">{children}</main>
+        <main className="mx-auto max-w-4xl px-4 py-5 lg:pb-16" style={{ paddingBottom: "calc(11rem + env(safe-area-inset-bottom))" }}>{children}</main>
       </div>
 
       {/* Prominent New client FAB (mobile + desktop), hidden on the form itself */}
