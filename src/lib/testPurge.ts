@@ -1,17 +1,17 @@
 /**
- * Build 20c: known test/demo client records that must never reappear or be re-uploaded.
+ * Build 20c+: known test/demo client records that must never reappear or be re-uploaded.
  * The server holds the same list in fussga_purged_ids; this copy lets a device purge them
- * locally even before the next cloud pull (and refuse to queue a save).
+ * locally even before the next pull (and refuse to queue a save).
  *
- * The real client ALDAWLYA / FOR IMPORT & SUPPLIES is never matched.
+ * ALDAWLYA (e3ea3ed9-…) is on the id list only. Do not fingerprint its company or
+ * contact name — a future real client from the same company must still save under a new id.
  */
 import { markClientDeleted, removeFromFallbackSnapshot, readSnapshotRows, readDeletedIds } from "./lsStore";
 import { removePendingClient, readPending, writePending } from "./saveStore";
 import { ocrLog } from "./ocrDebug";
 
-export const KEEP_CLIENT_ID = "e3ea3ed9-db3a-4541-bd9c-d3bb493a0a70";
-
 export const PURGED_IDS: readonly string[] = [
+  "e3ea3ed9-db3a-4541-bd9c-d3bb493a0a70",
   "a4904ba5-0a15-4cdf-9c3d-a3c4eb650407",
   "b87f3459-637b-4b77-b4b1-8ad1f256842d",
   "eee5a531-3765-4493-a3f9-4f8171a2e094",
@@ -51,23 +51,22 @@ export function readPurgedCache(): Set<string> {
   try {
     const raw = localStorage.getItem(PURGED_CACHE_KEY);
     const list = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(list)) for (const id of list) if (id && String(id) !== KEEP_CLIENT_ID) out.add(String(id));
+    if (Array.isArray(list)) for (const id of list) if (id) out.add(String(id));
   } catch { /* ignore */ }
-  out.delete(KEEP_CLIENT_ID);
   return out;
 }
 
 export function mergePurgedCache(ids: string[]) {
   const all = readPurgedCache();
-  for (const id of ids) if (id && String(id) !== KEEP_CLIENT_ID) all.add(String(id));
+  for (const id of ids) if (id) all.add(String(id));
   try { localStorage.setItem(PURGED_CACHE_KEY, JSON.stringify([...all])); } catch { /* ignore */ }
   return all;
 }
 
-/** True for known test ids and for the demo-card / Flow19 fingerprints. Never true for the kept real client. */
+/** True for known test ids and for the demo-card / Flow19 fingerprints. Matching is by id or by those fingerprints only — never by the ALDAWLYA company/name alone. */
 export function isPurgedClient(id: unknown, company?: unknown, fullName?: unknown): boolean {
   const cid = id === undefined || id === null ? "" : String(id);
-  if (!cid || cid === KEEP_CLIENT_ID) return false;
+  if (!cid) return false;
   if (readPurgedCache().has(cid)) return true;
   if (/^(ls-fallback-|b16-pending-|cloud-test-)/i.test(cid)) return true;
   const co = fold(String(company ?? ""));
@@ -91,16 +90,15 @@ function dropFromCloudQueue(ids: Set<string>) {
 
 /**
  * Remove every known test/demo client from this device: tombstone, drop snapshot/pending/queue
- * copies, and best-effort IndexedDB delete. Idempotent. Never touches the kept real client.
+ * copies, and best-effort IndexedDB delete. Idempotent.
  */
 export function applyLocalTestPurge(): number {
   const ids = new Set<string>(readPurgedCache());
   const consider = (id: unknown, company?: unknown, fullName?: unknown) => {
-    if (isPurgedClient(id, company, fullName) && String(id) !== KEEP_CLIENT_ID) ids.add(String(id));
+    if (isPurgedClient(id, company, fullName)) ids.add(String(id));
   };
   try { for (const c of readSnapshotRows<{ id?: string; company?: string; fullName?: string }>("clients")) consider(c.id, c.company, c.fullName); } catch { /* ignore */ }
   try { for (const p of readPending()) consider(p.client?.id, p.client?.company, p.client?.fullName); } catch { /* ignore */ }
-  ids.delete(KEEP_CLIENT_ID);
   if (!ids.size) return 0;
   let already = new Set<string>();
   try { already = readDeletedIds(); } catch { /* ignore */ }
