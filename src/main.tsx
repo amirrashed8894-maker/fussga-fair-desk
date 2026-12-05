@@ -7,6 +7,8 @@ import { ensureSeed } from "./lib/seed";
 import { installFallbackPersistence, migrateFallbackToIndexedDb, restoreFallbackStore } from "./lib/lsStore";
 import { flushPendingSaves } from "./lib/saveStore";
 import { ocrLog } from "./lib/ocrDebug";
+import { applyLocalTestPurge } from "./lib/testPurge";
+try { applyLocalTestPurge(); } catch { /* ignore */ }
 import "./index.css";
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {

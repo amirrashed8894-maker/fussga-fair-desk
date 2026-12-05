@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { readPending } from "./saveStore";
 import { onSnapshotRestored, readDeletedIds, readFallbackRows } from "./lsStore";
+import { applyLocalTestPurge, isPurgedClient } from "./testPurge";
+applyLocalTestPurge();
 import type { Client, OrderLine } from "./types";
 import type { PendingSave } from "./saveStore";
 
@@ -26,7 +28,7 @@ function readPendingAndFallback(): PendingLike[] {
     .map((c) => ({ client: c, orders: fallbackOrders.filter((o) => o && String(o.clientId) === cid(c)), queuedAt: c.updatedAt ?? 0 }) as PendingSave);
   let deleted = new Set<string>();
   try { deleted = readDeletedIds(); } catch { /* ignore */ }
-  return [...pending.filter((p) => p && p.client), ...extra].filter((p) => !deleted.has(String(p.client.id)));
+  return [...pending.filter((p) => p && p.client), ...extra].filter((p) => !deleted.has(String(p.client.id)) && !isPurgedClient(p.client.id, p.client.company, p.client.fullName));
 }
 
 export function usePendingSaves() {
@@ -64,7 +66,7 @@ export function mergePendingClients(stored: Client[] | undefined, pending: Retur
   }
   let deleted = new Set<string>();
   try { deleted = readDeletedIds(); } catch { /* ignore */ }
-  const all = [...map.values()].filter((c) => !deleted.has(String(c.id)));
+  const all = [...map.values()].filter((c) => !deleted.has(String(c.id)) && !isPurgedClient(c.id, c.company, c.fullName));
   return fairId ? all.filter((c) => c.fairId === fairId) : all;
 }
 

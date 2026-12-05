@@ -1,5 +1,6 @@
 import { ocrLog } from "./ocrDebug";
 import { fallbackActive, readDeletedIds, readSnapshotRows, upsertSnapshotRows, replaceSnapshotOrders } from "./lsStore";
+import { applyLocalTestPurge, isPurgedClient, mergePurgedCache } from "./testPurge";
 import { readPending } from "./saveStore";
 import { compressForStorage } from "./images";
 import type { Client, OrderLine } from "./types";
@@ -62,6 +63,12 @@ function markSynced(id: string, updatedAt: number) {
 }
 
 export function queueCloudSave(id: string) {
+  try {
+    const hit = allLocalClients().find((c) => String(c.id) === String(id));
+    if (isPurgedClient(id, hit?.company, hit?.fullName)) { applyLocalTestPurge(); return; }
+  } catch {
+    if (isPurgedClient(id)) { applyLocalTestPurge(); return; }
+  }
   const list = readCloudQueue().filter((q) => !(q.kind === "save" && String(q.id) === String(id)));
   // A new save after a delete means the client exists again.
   const kept = list.filter((q) => !(q.kind === "delete" && String(q.id) === String(id)));
@@ -225,9 +232,10 @@ export async function syncCloud(reason = "manual"): Promise<number> {
           const client = byId.get(String(q.id));
           if (!client) {
             // Deleted locally: drop. Otherwise keep queued (a local read may have failed temporarily).
-            if (readDeletedIds().has(String(q.id))) done.add(`save:${q.id}`);
+            if (readDeletedIds().has(String(q.id)) || isPurgedClient(q.id)) done.add(`save:${q.id}`);
             continue;
           }
+          if (isPurgedClient(client.id, client.company, client.fullName)) { done.add(`save:${q.id}`); applyLocalTestPurge(); continue; }
           items.push({ client, orders: local.orders.filter((o) => String(o.clientId) === String(q.id)) });
         }
         if (items.length) {
@@ -235,7 +243,7 @@ export async function syncCloud(reason = "manual"): Promise<number> {
           for (const item of items) {
             const id = String(item.client.id);
             const r = results.get(id);
-            if (r && (r.status === "saved" || r.status === "stale")) {
+            if (r && (r.status === "saved" || r.status === "stale" || r.status === "purged")) {
               done.add(`save:${id}`);
               anyOk = true;
               markSynced(id, Number(item.client.updatedAt ?? 0));
@@ -277,6 +285,9 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
   pulling = true;
   try {
     const res = await cloudCall({ action: "list" });
+    const incomingPurge = Array.isArray(res.purgedIds) ? (res.purgedIds as string[]) : [];
+    if (incomingPurge.length) mergePurgedCache(incomingPurge);
+    applyLocalTestPurge();
     const clients = (res.clients as CloudListClient[]) ?? [];
     const orders = (res.orders as OrderLine[]) ?? [];
     const cloudDeleted = new Set(clients.filter((c) => c.deleted).map((c) => String(c.id)));
@@ -284,7 +295,7 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
     const localDeleted = readDeletedIds();
     const queuedDeletes = new Set(readCloudQueue().filter((q) => q.kind === "delete").map((q) => String(q.id)));
     const queuedSaves = new Set(readCloudQueue().filter((q) => q.kind === "save").map((q) => String(q.id)));
-    const toStore = live.filter((c) => !localDeleted.has(String(c.id)) && !queuedDeletes.has(String(c.id)));
+    const toStore = live.filter((c) => !localDeleted.has(String(c.id)) && !queuedDeletes.has(String(c.id)) && !isPurgedClient(c.id, c.company, c.fullName));
     // Cloud rows carry no photo data (photos live in Storage): keep the local photo copies.
     const localPhotos = new Map<string, Client>();
     for (const c of allLocalClients()) if (c.cardFront || c.cardBack) localPhotos.set(String(c.id), c);
@@ -347,9 +358,11 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
 export async function fetchCloudClient(id: string): Promise<{ client: Client | null; orders: OrderLine[]; deleted: boolean }> {
   try {
     const res = await cloudCall({ action: "get", id });
+    if (res.purged || isPurgedClient(id)) { applyLocalTestPurge(); return { client: null, orders: [], deleted: true }; }
     const c = res.client as CloudListClient | null;
     if (!c) return { client: null, orders: [], deleted: false };
     if (c.deleted) return { client: null, orders: [], deleted: true };
+    if (isPurgedClient(c.id, c.company, c.fullName)) { applyLocalTestPurge(); return { client: null, orders: [], deleted: true }; }
     const photos = (res.photos as { front?: string | null; back?: string | null }) ?? {};
     const { deleted: _d, ...rest } = c;
     const client = { ...rest, cardFront: photos.front ?? rest.cardFront ?? null, cardBack: photos.back ?? rest.cardBack ?? null } as Client;
@@ -371,7 +384,7 @@ export async function migrateLocalToCloud(): Promise<number> {
   const local = await collectLocalRecords();
   const synced = readSynced();
   const queued = new Set(readCloudQueue().map((q) => String(q.id)));
-  const todo = local.clients.filter((c) => !queued.has(String(c.id)) && Number(synced[String(c.id)] ?? -1) < Number(c.updatedAt ?? 0));
+  const todo = local.clients.filter((c) => !queued.has(String(c.id)) && !isPurgedClient(c.id, c.company, c.fullName) && Number(synced[String(c.id)] ?? -1) < Number(c.updatedAt ?? 0));
   if (!todo.length) { patchStatus({ migratedAt: readCloudStatus().migratedAt ?? Date.now() }); return 0; }
   const q = readCloudQueue();
   for (const c of todo) q.push({ kind: "save", id: String(c.id), at: Date.now() });
@@ -386,12 +399,14 @@ let started = false;
 export function startCloudSync() {
   if (started) return;
   started = true;
+  applyLocalTestPurge();
   const run = async (reason: string) => {
-    await syncCloud(reason);
+    applyLocalTestPurge();
     await pullCloud(reason);
+    await syncCloud(reason);
     await migrateLocalToCloud();
   };
-  window.setTimeout(() => { void run("boot"); }, 1500);
+  window.setTimeout(() => { void run("boot"); }, 800);
   window.addEventListener("online", () => { void run("online"); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void run("visible"); });
   window.setInterval(() => { if (readCloudQueue().length) void syncCloud("interval"); }, 30000);
