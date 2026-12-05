@@ -21,6 +21,7 @@ import { RiskBadge } from "../components/RiskBadge";
 import { DeepCheckButton } from "../components/DeepCheckButton";
 import { VerificationPanel } from "../components/VerificationPanel";
 import { CloudBadge } from "../components/CloudBadge";
+import { WelcomeSender } from "../components/WelcomeSender";
 
 const sameId = (a: unknown, b: unknown) => a !== undefined && a !== null && b !== undefined && b !== null && String(a) === String(b);
 
@@ -247,6 +248,7 @@ export function ClientPage() {
           {busy === "amir" ? t.preparing : `${t.copyAmir} · ${t.arEn}`}
         </Button>
       </section>
+      <WelcomeSender client={client} />
       <ReportModal model={model} onClose={() => setModel(null)} />
     </div>
   );
