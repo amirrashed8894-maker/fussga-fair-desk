@@ -88,7 +88,7 @@ export function senderDisplayName(sender: ProfileId): string {
 
 export const WELCOME_BODY = [
   "It was a pleasure meeting you at Food Africa 2026 in Cairo.",
-  "We would be delighted to open the door to a lasting partnership with **FUSSGA Agrofoods** — your source for premium fresh and frozen Egyptian produce.",
+  "We would be delighted to open the door to a lasting partnership with **FUSSGA Agrofoods** — your source for premium fresh and frozen Egyptian and Turkish produce.",
   "Wishing you an excellent and prosperous season ahead.",
 ];
 
@@ -98,7 +98,7 @@ export function welcomeMessageText(input: WelcomeInput): string {
   return [
     who ? `Dear ${who},` : "Dear Valued Partner,",
     "",
-    "It was a pleasure meeting you at Food Africa 2026 in Cairo. We would be delighted to open the door to business with FUSSGA Agrofoods — premium fresh & frozen Egyptian produce.",
+    "It was a pleasure meeting you at Food Africa 2026 in Cairo. We would be delighted to open the door to business with FUSSGA Agrofoods — premium fresh & frozen Egyptian and Turkish produce.",
     "",
     "Wishing you an excellent and prosperous season.",
     "",
