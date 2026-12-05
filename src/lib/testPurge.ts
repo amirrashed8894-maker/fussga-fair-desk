@@ -3,8 +3,9 @@
  * The server holds the same list in fussga_purged_ids; this copy lets a device purge them
  * locally even before the next pull (and refuse to queue a save).
  *
- * ALDAWLYA (e3ea3ed9-…) is on the id list only. Do not fingerprint its company or
- * contact name — a future real client from the same company must still save under a new id.
+ * Build 20i: purge is by EXACT ID ONLY (this list + the server's fussga_purged_ids). It never looks at
+ * what the user typed: company/contact-name fingerprints (Flow19, Cape Citrus/Thabo, ...) silently dropped a
+ * real client that Amir saved on 5 Dec, so they are gone. ALDAWLYA (e3ea3ed9-…) is on the id list only.
  */
 import { markClientDeleted, removeFromFallbackSnapshot, readSnapshotRows, readDeletedIds } from "./lsStore";
 import { removePendingClient, readPending, writePending } from "./saveStore";
@@ -42,10 +43,6 @@ export const PURGED_IDS: readonly string[] = [
 const PURGED_CACHE_KEY = "fussga-purged-ids";
 const CLOUD_QUEUE_KEY = "fussga-cloud-queue";
 
-function fold(s: string) {
-  return (s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-}
-
 export function readPurgedCache(): Set<string> {
   const out = new Set<string>(PURGED_IDS);
   try {
@@ -56,6 +53,14 @@ export function readPurgedCache(): Set<string> {
   return out;
 }
 
+/** Build 20i: the server list is the authority; replace the cache so an id wrongly added by an older build drops out. */
+export function replacePurgedCache(ids: string[]) {
+  const all = new Set<string>(PURGED_IDS);
+  for (const id of ids) if (id) all.add(String(id));
+  try { localStorage.setItem(PURGED_CACHE_KEY, JSON.stringify([...all])); } catch { /* ignore */ }
+  return all;
+}
+
 export function mergePurgedCache(ids: string[]) {
   const all = readPurgedCache();
   for (const id of ids) if (id) all.add(String(id));
@@ -63,18 +68,12 @@ export function mergePurgedCache(ids: string[]) {
   return all;
 }
 
-/** True for known test ids and for the demo-card / Flow19 fingerprints. Matching is by id or by those fingerprints only — never by the ALDAWLYA company/name alone. */
-export function isPurgedClient(id: unknown, company?: unknown, fullName?: unknown): boolean {
+/** True only for ids on the purge list (built-in + server) or the old test-id prefixes. Never looks at company/name. */
+export function isPurgedClient(id: unknown, _company?: unknown, _fullName?: unknown): boolean {
   const cid = id === undefined || id === null ? "" : String(id);
   if (!cid) return false;
   if (readPurgedCache().has(cid)) return true;
   if (/^(ls-fallback-|b16-pending-|cloud-test-)/i.test(cid)) return true;
-  const co = fold(String(company ?? ""));
-  const name = fold(String(fullName ?? ""));
-  if (/^flow19(\s|$)/.test(co) || /\bflow19\s+(hang|throw|normal)\b/.test(co)) return true;
-  if (/^ls fallback\b/.test(co) || /^b16 pending\b/.test(co) || /^edited19\s/.test(co)) return true;
-  if (co === "cloud test co") return true;
-  if (co.includes("cape citrus trading") && name.includes("thabo m. van der berg")) return true;
   return false;
 }
 
@@ -85,6 +84,22 @@ function dropFromCloudQueue(ids: Set<string>) {
     if (!Array.isArray(list)) return;
     const kept = list.filter((q: { id?: string }) => !ids.has(String(q?.id ?? "")));
     if (kept.length !== list.length) localStorage.setItem(CLOUD_QUEUE_KEY, JSON.stringify(kept));
+  } catch { /* ignore */ }
+}
+
+const BACKUP_KEY = "fussga-purged-backup";
+/** Build 20i: keep a small text-only copy (no photos) of anything the purge removes, so a wrong purge is recoverable. */
+function backupBeforePurge(ids: Set<string>) {
+  try {
+    const rows = readSnapshotRows<Record<string, unknown>>("clients").filter((c) => ids.has(String(c.id)));
+    const pend = readPending().filter((p) => ids.has(String(p.client?.id))).map((p) => p.client as unknown as Record<string, unknown>);
+    const fresh = [...rows, ...pend].map((c) => { const { cardFront: _a, cardBack: _b, cardFrontPdf: _c, cardBackPdf: _d, ...rest } = c as Record<string, unknown>; return { ...rest, purgedAt: Date.now() }; });
+    if (!fresh.length) return;
+    let old: unknown[] = [];
+    try { const x = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? "[]"); if (Array.isArray(x)) old = x; } catch { /* ignore */ }
+    const seen = new Set(fresh.map((c) => String((c as { id?: unknown }).id)));
+    const merged = [...old.filter((c) => !seen.has(String((c as { id?: unknown })?.id))), ...fresh].slice(-30);
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(merged));
   } catch { /* ignore */ }
 }
 
@@ -102,6 +117,7 @@ export function applyLocalTestPurge(): number {
   if (!ids.size) return 0;
   let already = new Set<string>();
   try { already = readDeletedIds(); } catch { /* ignore */ }
+  backupBeforePurge(ids);
   let n = 0;
   for (const id of ids) {
     try { markClientDeleted(id); } catch { /* ignore */ }

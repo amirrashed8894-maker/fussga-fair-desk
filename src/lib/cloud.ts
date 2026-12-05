@@ -1,6 +1,6 @@
 import { ocrLog } from "./ocrDebug";
 import { fallbackActive, readDeletedIds, readSnapshotRows, upsertSnapshotRows, replaceSnapshotOrders } from "./lsStore";
-import { applyLocalTestPurge, isPurgedClient, mergePurgedCache } from "./testPurge";
+import { applyLocalTestPurge, isPurgedClient, replacePurgedCache } from "./testPurge";
 import { readPending } from "./saveStore";
 import { compressForStorage } from "./images";
 import type { Client, OrderLine } from "./types";
@@ -286,7 +286,7 @@ export async function pullCloud(reason = "manual"): Promise<boolean> {
   try {
     const res = await cloudCall({ action: "list" });
     const incomingPurge = Array.isArray(res.purgedIds) ? (res.purgedIds as string[]) : [];
-    if (incomingPurge.length) mergePurgedCache(incomingPurge);
+    if (incomingPurge.length) replacePurgedCache(incomingPurge);
     applyLocalTestPurge();
     const clients = (res.clients as CloudListClient[]) ?? [];
     const orders = (res.orders as OrderLine[]) ?? [];
