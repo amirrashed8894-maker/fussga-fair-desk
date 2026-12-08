@@ -379,32 +379,6 @@ function shortId(id: string) {
   return (id || "").replace(/-/g, "").slice(0, 8).toUpperCase();
 }
 
-function CompanyCheck({ model }: { model: ReportModel }) {
-  const client = model.client;
-  const copy = reportCopy(model.variant);
-  const b = briefCopy(model.variant);
-  const dc = client.deepCheck;
-  if (!dc || !(dc.color || dc.notes || dc.sources)) return null;
-  const color = dc.color === "green" ? "#2E9E5B" : dc.color === "yellow" ? "#E0A800" : dc.color === "red" ? "#C62828" : "#BDBDBD";
-  const label = dc.color === "green" ? copy.riskGreen : dc.color === "yellow" ? copy.riskYellow : dc.color === "red" ? copy.riskRed : copy.riskNone;
-  return (
-    <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "2mm 3mm", display: "flex", gap: "3mm", alignItems: "flex-start" }}>
-      <div style={{ minWidth: "34mm" }}>
-        <LabelStack label={b.companyCheck} />
-      </div>
-      <div style={{ flex: 1 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "1.5mm", border: `0.25mm solid ${color}`, borderRadius: "3mm", padding: "0.4mm 2.2mm" }}>
-          <span style={{ display: "inline-block", width: "2.6mm", height: "2.6mm", borderRadius: "50%", background: color }} />
-          <span style={{ fontSize: "8.5px", fontWeight: 700 }}>{label}</span>
-          {dc.date && <span dir="ltr" style={{ fontSize: "7.5px", color: "#6E4A56" }}>· {dc.date}</span>}
-        </div>
-        {dc.notes && <div dir={autoDir(dc.notes)} style={{ fontSize: "8.5px", marginTop: "1mm", whiteSpace: "pre-wrap" }}><BidiText text={dc.notes} /></div>}
-        {dc.sources && <div style={{ fontSize: "7.5px", color: "#6E4A56", marginTop: "0.5mm" }}><span style={{ fontWeight: 700 }}>{b.sources}: </span><span dir="ltr">{dc.sources}</span></div>}
-      </div>
-    </div>
-  );
-}
-
 export function ReportView({ model }: { model: ReportModel }) {
   const copy = reportCopy(model.variant);
   const b = briefCopy(model.variant);
@@ -427,7 +401,6 @@ export function ReportView({ model }: { model: ReportModel }) {
   const destinationPort = (client.destinationPort ?? "").trim() || (model.orders.find((o) => (o.port ?? "").trim())?.port ?? "").trim();
   const hasNotes = Boolean(client.notes && client.notes.trim());
   const hasRequirements = Boolean(client.requirements && client.requirements.trim());
-  const hasCheck = Boolean(client.deepCheck && (client.deepCheck.color || client.deepCheck.notes || client.deepCheck.sources));
   const infoRows: InfoRow[] = [
     { label: copy.company, value: client.company, span: true },
     { label: copy.name, value: client.fullName },
@@ -489,11 +462,11 @@ export function ReportView({ model }: { model: ReportModel }) {
             <OrderTable model={model} rows={firstRows} startIndex={0} />
           </div>
 
-          {/* 3. Client requirements / notes + company check */}
-          {hasNotes || hasCheck || hasRequirements ? (
-            <div style={{ display: "grid", gridTemplateColumns: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length > 1 ? "1fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
+          {/* 3. Client requirements / notes */}
+          {hasNotes || hasRequirements ? (
+            <div style={{ display: "grid", gridTemplateColumns: [hasNotes, hasRequirements].filter(Boolean).length > 1 ? "1fr 1fr" : "1fr", gap: "4mm", alignItems: "start" }}>
               {hasRequirements && (
-                <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream, gridColumn: [hasNotes, hasRequirements, hasCheck].filter(Boolean).length === 3 ? "1 / -1" : undefined }}>
+                <div style={{ border: `0.25mm solid ${line}`, borderRadius: "1.5mm", padding: "3mm 3.5mm", background: cream,  }}>
                   <LabelStack label={b.requirements} />
                   <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}><BidiBlock text={client.requirements} /></div>
                 </div>
@@ -504,7 +477,6 @@ export function ReportView({ model }: { model: ReportModel }) {
                   <div style={{ fontSize: "10.5px", marginTop: "1.5mm", whiteSpace: "pre-wrap", lineHeight: 1.5 }}><BidiBlock text={client.notes} /></div>
                 </div>
               )}
-              {hasCheck ? <CompanyCheck model={model} /> : null}
             </div>
           ) : null}
 

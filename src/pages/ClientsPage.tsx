@@ -8,7 +8,6 @@ import { useI18n } from "../lib/i18n";
 import { triText } from "../lib/localeText";
 import { profileInfo } from "../lib/profile";
 import type { Client } from "../lib/types";
-import { RiskBadge } from "../components/RiskBadge";
 
 export function ClientsPage() {
   const { t, lang } = useI18n();
@@ -51,7 +50,6 @@ export function ClientsPage() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold text-crimson-800">{fairName(client.fairId)}</span>
-                  {client.deepCheck?.color && <RiskBadge color={client.deepCheck.color} />}
                   {client.createdBy && <span className="text-[11px] font-semibold text-crimson-900/60">{profileInfo[client.createdBy].nameEn}</span>}
                 </div>
               </div>

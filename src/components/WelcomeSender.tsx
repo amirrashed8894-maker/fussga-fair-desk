@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../lib/i18n";
 import { clientPhones } from "../lib/phones";
+import { downloadBlob } from "../lib/images";
 import { useProfile, type ProfileId } from "../lib/profile";
 import type { Client } from "../lib/types";
 import {
@@ -9,14 +10,20 @@ import {
   renderWelcomeCanvas,
   senderDisplayName,
   welcomeFileName,
-  welcomeMessageText,
-  welcomeWaLink,
 } from "../lib/welcomeCard";
 
 const WA_ICON = "M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.42 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.28z";
 
 export function WaIcon({ className = "h-5 w-5" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" className={`${className} fill-current`}><path d={WA_ICON} /></svg>;
+}
+
+function canCopyImage(): boolean {
+  try {
+    return typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
+  } catch {
+    return false;
+  }
 }
 
 type Prepared = { blob: Blob; url: string; file: File | null; revoke: boolean };
@@ -45,23 +52,24 @@ export function WelcomeSender({ client }: { client: Client }) {
   const [phase, setPhase] = useState<"preparing" | "ready" | "error">("preparing");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [pick, setPick] = useState(0);
-  const [shared, setShared] = useState(false);
+  const [result, setResult] = useState<"" | "share" | "clipboard" | "download">("");
   const [shareProblem, setShareProblem] = useState(false);
   const preparedRef = useRef<Prepared | null>(null);
 
   const input = useMemo(() => ({ name: client.fullName, company: client.company, sender }), [client.fullName, client.company, sender]);
-  const text = useMemo(() => welcomeMessageText(input), [input]);
   const phone = phones[Math.min(pick, phones.length - 1)];
-  const waHref = phone ? welcomeWaLink(phone.e164, text) : "#";
+  // Build 20k: the chat link carries NO text. The welcome card image is what gets sent.
+  const waHref = phone ? `https://wa.me/${phone.e164.replace(/\D/g, "")}` : "#";
   const fileName = welcomeFileName(input);
   const shareOk = canShareFile(prepared?.file ?? null) && !shareProblem;
+  const clipOk = canCopyImage();
 
   useEffect(() => {
     if (!open) return;
     let alive = true;
     setPhase("preparing");
     setPrepared(null);
-    setShared(false);
+    setResult("");
     setShareProblem(false);
     void (async () => {
       try {
@@ -98,15 +106,45 @@ export function WelcomeSender({ client }: { client: Client }) {
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open]);
 
-  async function onShare() {
+  /**
+   * Build 20k: send the welcome CARD IMAGE itself (no text message).
+   * 1) Web Share with the image file only (no text/title/url, otherwise WhatsApp may send text instead of the image);
+   * 2) copy the image to the clipboard and open the client's chat (wa.me, no text) so it can be pasted and sent;
+   * 3) download the image, then open the chat.
+   */
+  async function onSend() {
     const file = prepared?.file;
-    if (!file) return;
-    try {
-      await (navigator as Navigator).share({ files: [file], text, title: "FUSSGA Agrofoods" });
-      setShared(true);
-    } catch (error) {
-      if ((error as Error)?.name === "AbortError") return;
-      setShareProblem(true); // fall back to download / long-press
+    const blob = prepared?.blob;
+    if (!blob) return;
+    setResult("");
+    if (shareOk && file) {
+      try {
+        await (navigator as Navigator).share({ files: [file] });
+        setResult("share");
+        return;
+      } catch (error) {
+        if ((error as Error)?.name === "AbortError") return;
+        setShareProblem(true); // fall through to the clipboard / download paths
+      }
+    }
+    if (clipOk && phone) {
+      let win: Window | null = null;
+      try { win = window.open("", "_blank"); } catch { win = null; }
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setResult("clipboard");
+        if (win) win.location.href = waHref; else window.location.href = waHref;
+        return;
+      } catch {
+        try { win?.close(); } catch { /* ignore */ }
+      }
+    }
+    downloadBlob(blob, fileName);
+    setResult("download");
+    if (phone) {
+      let win: Window | null = null;
+      try { win = window.open(waHref, "_blank"); } catch { win = null; }
+      if (!win) window.setTimeout(() => { window.location.href = waHref; }, 400);
     }
   }
 
@@ -114,7 +152,7 @@ export function WelcomeSender({ client }: { client: Client }) {
     setOpen(false);
     setPrepared(null);
     setPhase("preparing");
-    setShared(false);
+    setResult("");
     setShareProblem(false);
   }
 
@@ -169,36 +207,31 @@ export function WelcomeSender({ client }: { client: Client }) {
               ) : null}
             </div>
 
-            {phase !== "error" && (
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-crimson-800">{t.welcomeStep1}</p>
-                {shareOk ? (
-                  <button type="button" data-testid="welcome-share" disabled={phase !== "ready"} onClick={() => void onShare()} className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-crimson-800 px-4 text-sm font-bold text-gold-100 disabled:opacity-50">
-                    {shared ? "✓ " : ""}{t.welcomeStep1Share}
-                  </button>
-                ) : (
-                  <a data-testid="welcome-download" href={prepared?.url ?? "#"} download={fileName} className={`flex min-h-12 w-full items-center justify-center rounded-2xl bg-crimson-800 px-4 text-sm font-bold text-gold-100 ${phase !== "ready" ? "pointer-events-none opacity-50" : ""}`}>
-                    {t.welcomeStep1Save}
-                  </a>
-                )}
-                <p className="text-xs text-crimson-900/60">{shareOk ? t.welcomeStep1Hint : t.welcomeLongPress}</p>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-crimson-800">{t.welcomeStep2}</p>
-              <a
-                data-testid="welcome-wa-link"
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-disabled={!phone}
-                className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 text-base font-bold text-white shadow"
+            <div className="space-y-2">
+              <button
+                type="button"
+                data-testid="welcome-send"
+                disabled={phase !== "ready" || !phone}
+                onClick={() => void onSend()}
+                className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3 text-base font-bold text-white shadow-lg disabled:opacity-50"
               >
                 <WaIcon className="h-5 w-5" />
-                <span>{t.welcomeOpenChat}</span>
-              </a>
-              <p className="text-xs text-crimson-900/60">{t.welcomeStep2Hint}</p>
+                <span>{t.welcomeBtn}</span>
+              </button>
+              {result && (
+                <p data-testid="welcome-result" data-path={result} role="status" className="rounded-2xl bg-cream p-3 text-sm font-semibold text-crimson-800">
+                  {result === "share" ? t.welcomeResultShare : result === "clipboard" ? t.welcomeResultClipboard : t.welcomeResultDownload}
+                </p>
+              )}
+              <p className="text-xs text-crimson-900/60">{shareOk ? t.welcomeHintShare : clipOk ? t.welcomeHintClipboard : t.welcomeHintDownload}</p>
+              <div className="flex gap-2">
+                <a data-testid="welcome-download" href={prepared?.url ?? "#"} download={fileName} className={`flex min-h-11 flex-1 items-center justify-center rounded-xl border border-crimson-900/15 px-3 text-sm font-semibold text-crimson-800 ${phase !== "ready" ? "pointer-events-none opacity-50" : ""}`}>
+                  {t.welcomeStep1Save}
+                </a>
+                <a data-testid="welcome-wa-link" href={waHref} target="_blank" rel="noopener noreferrer" aria-disabled={!phone} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-crimson-900/15 px-3 text-sm font-semibold text-crimson-800">
+                  {t.welcomeOpenChat}
+                </a>
+              </div>
             </div>
           </div>
         </div>,

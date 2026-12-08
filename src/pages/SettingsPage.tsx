@@ -11,21 +11,12 @@ import { useI18n } from "../lib/i18n";
 import { defaultCompany, defaultTeam } from "../lib/seed";
 import { displayBuild } from "../lib/buildInfo";
 import { sortTeam } from "../lib/profile";
-import { DEEP_CHECK_WHATSAPP_KEY, DEFAULT_DEEP_CHECK_WHATSAPP, normalizeWhatsappNumber } from "../lib/deepCheck";
 import type { CompanyProfile, TeamMember } from "../lib/types";
-import { VERIFICATION_KEYS_SETTING, type VerificationKeys } from "../lib/verification";
 
 export function SettingsPage() {
   const { t } = useI18n();
   const storedTeam = useLiveQuery(async () => (await db.settings.get("team"))?.value as TeamMember[] | undefined, []);
   const storedCompany = useLiveQuery(async () => (await db.settings.get("company"))?.value as CompanyProfile | undefined, []);
-  const storedWa = useLiveQuery(async () => (await db.settings.get(DEEP_CHECK_WHATSAPP_KEY))?.value as string | undefined, []);
-  const [waNumber, setWaNumber] = useState(DEFAULT_DEEP_CHECK_WHATSAPP);
-  const [ocKey, setOcKey] = useState("");
-  const [osKey, setOsKey] = useState("");
-  const storedKeys = useLiveQuery(async () => (await db.settings.get(VERIFICATION_KEYS_SETTING))?.value as VerificationKeys | undefined, []);
-  useEffect(() => { if (storedKeys) { setOcKey(storedKeys.openCorporates ?? ""); setOsKey(storedKeys.openSanctions ?? ""); } }, [storedKeys]);
-  useEffect(() => { if (storedWa) setWaNumber(storedWa); }, [storedWa]);
   const [team, setTeam] = useState<TeamMember[]>(() => sortTeam(defaultTeam()));
   const [company, setCompany] = useState<CompanyProfile>(defaultCompany);
   const [includePdfs, setIncludePdfs] = useState(false);
@@ -48,10 +39,7 @@ export function SettingsPage() {
     await db.settings.bulkPut([
       { key: "team", value: sortTeam(team) },
       { key: "company", value: company },
-      { key: DEEP_CHECK_WHATSAPP_KEY, value: normalizeWhatsappNumber(waNumber) },
-      { key: VERIFICATION_KEYS_SETTING, value: { openCorporates: ocKey.trim(), openSanctions: osKey.trim() } },
     ]);
-    setWaNumber(normalizeWhatsappNumber(waNumber));
     setMessage(t.settingsSaved);
   }
 
@@ -135,20 +123,6 @@ export function SettingsPage() {
         <Field label={t.addressEn}><TextInput value={company.addressEn} onChange={(event) => setCompany({ ...company, addressEn: event.target.value })} /></Field>
         <Field label={t.addressAr}><TextInput value={company.addressAr} onChange={(event) => setCompany({ ...company, addressAr: event.target.value })} /></Field>
       </section>
-      <section className="grid gap-3 rounded-3xl bg-white p-4">
-        <h2 className="font-serif text-2xl">{t.requestDeepCheck}</h2>
-        <Field label={t.deepCheckNumber}>
-          <TextInput data-testid="deep-check-number" inputMode="tel" dir="ltr" value={waNumber} onChange={(event) => setWaNumber(event.target.value)} />
-        </Field>
-        <p className="text-xs text-crimson-900/60">{t.deepCheckNumberHint}</p>
-      </section>
-      <section className="grid gap-3 rounded-3xl bg-white p-4">
-        <h2 className="font-serif text-2xl">{t.verifyKeysTitle}</h2>
-        <Field label={t.verifyKeyOc}><TextInput data-testid="key-opencorporates" dir="ltr" autoComplete="off" value={ocKey} onChange={(event) => setOcKey(event.target.value)} /></Field>
-        <Field label={t.verifyKeyOs}><TextInput data-testid="key-opensanctions" dir="ltr" autoComplete="off" value={osKey} onChange={(event) => setOsKey(event.target.value)} /></Field>
-        <p className="text-xs text-crimson-900/60">{t.verifyKeysHint}</p>
-      </section>
-
       <OcrDebugPanel />
 
       <Button onClick={() => void save()}>{t.saveSettings}</Button>

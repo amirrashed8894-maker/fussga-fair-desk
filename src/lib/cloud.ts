@@ -423,3 +423,58 @@ export function cloudStateFor(id: string): CloudItemState {
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   return (q.tries ?? 0) > 0 && q.lastError && !offline ? "failed" : "pending";
 }
+
+// ---- Build 20k: everything, for the all-clients report ---------------------------------------------
+/**
+ * Read-only: every client on the server merged with this device's own records (newer updatedAt wins).
+ * Nothing is written to the device or the server. `serverOk` is false when the server could not be reached
+ * (the report is then built from the device only).
+ */
+export async function collectAllForReport(): Promise<{ clients: Client[]; orders: OrderLine[]; serverOk: boolean; serverCount: number; localCount: number }> {
+  const local = await collectLocalRecords();
+  let serverClients: Client[] = [];
+  let serverOrders: OrderLine[] = [];
+  let serverOk = false;
+  try {
+    const res = await cloudCall({ action: "list" }, 20000);
+    const incomingPurge = Array.isArray(res.purgedIds) ? (res.purgedIds as string[]) : [];
+    if (incomingPurge.length) replacePurgedCache(incomingPurge);
+    const rows = (res.clients as CloudListClient[]) ?? [];
+    serverClients = rows.filter((c) => !c.deleted).map((c) => { const { deleted: _d, cloudUpdatedAt: _u, ...rest } = c; return rest as Client; });
+    serverOrders = (res.orders as OrderLine[]) ?? [];
+    serverOk = true;
+  } catch (error) {
+    ocrLog(`report: server list failed ${error instanceof Error ? error.message : String(error)}`);
+  }
+  let deleted = new Set<string>();
+  try { deleted = readDeletedIds(); } catch { /* ignore */ }
+  const cmap = new Map<string, Client>();
+  const from = new Map<string, "server" | "local">();
+  for (const c of serverClients) {
+    if (c?.id === undefined || c.id === null) continue;
+    const k = String(c.id);
+    if (deleted.has(k) || isPurgedClient(c.id, c.company, c.fullName)) continue;
+    cmap.set(k, c);
+    from.set(k, "server");
+  }
+  for (const c of local.clients) {
+    const k = String(c.id);
+    if (isPurgedClient(c.id, c.company, c.fullName)) continue;
+    const cur = cmap.get(k);
+    if (!cur || Number(c.updatedAt ?? 0) >= Number(cur.updatedAt ?? 0)) { cmap.set(k, c); from.set(k, "local"); }
+  }
+  const byClient = (list: OrderLine[]) => {
+    const m = new Map<string, OrderLine[]>();
+    for (const o of list) { const k = String(o.clientId); m.set(k, [...(m.get(k) ?? []), o]); }
+    return m;
+  };
+  const sOrders = byClient(serverOrders);
+  const lOrders = byClient(local.orders);
+  const orders: OrderLine[] = [];
+  for (const k of cmap.keys()) {
+    const first = from.get(k) === "local" ? lOrders.get(k) : sOrders.get(k);
+    const second = from.get(k) === "local" ? sOrders.get(k) : lOrders.get(k);
+    orders.push(...((first && first.length ? first : second) ?? []));
+  }
+  return { clients: [...cmap.values()], orders, serverOk, serverCount: serverClients.length, localCount: local.clients.length };
+}

@@ -51,11 +51,6 @@ export type Copy = {
   address: string;
   social: string;
   barcode: string;
-  deepCheck: string;
-  riskGreen: string;
-  riskYellow: string;
-  riskRed: string;
-  riskNone: string;
   type: string;
   interest: string;
   product: string;
@@ -121,11 +116,6 @@ export function reportCopy(variant: ReportVariant): Copy {
       address: "Address · Adres",
       social: "Social · Sosyal",
       barcode: "Barcode / QR",
-      deepCheck: "Deep check · Derin kontrol",
-      riskGreen: "Green · low risk",
-      riskYellow: "Yellow · unverified",
-      riskRed: "Red · high risk",
-      riskNone: "Not checked",
       type: "Type · Tip",
       interest: "Interest · İlgi",
       product: "Product · Ürün",
@@ -168,11 +158,6 @@ export function reportCopy(variant: ReportVariant): Copy {
     address: "العنوان · Address",
     social: "التواصل · Social",
     barcode: "الباركود · Barcode / QR",
-    deepCheck: "نتيجة البحث العميق · Deep check",
-    riskGreen: "أخضر · خطورة منخفضة",
-    riskYellow: "أصفر · غير مؤكد",
-    riskRed: "أحمر · خطورة عالية",
-    riskNone: "لم يتم الفحص",
     type: "النوع · Type",
     interest: "الاهتمام · Interest",
     product: "المنتج · Product",
@@ -214,11 +199,6 @@ export function reportCopy(variant: ReportVariant): Copy {
     address: "العنوان · Address",
     social: "التواصل · Social",
     barcode: "الباركود · Barcode / QR",
-    deepCheck: "نتيجة البحث العميق · Deep check",
-    riskGreen: "أخضر · خطورة منخفضة",
-    riskYellow: "أصفر · غير مؤكد",
-    riskRed: "أحمر · خطورة عالية",
-    riskNone: "لم يتم الفحص",
     type: "النوع · Type",
     interest: "الاهتمام · Interest",
     product: "المنتج · Product",

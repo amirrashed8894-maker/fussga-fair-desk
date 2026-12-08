@@ -45,16 +45,6 @@ export type Fair = {
   createdAt: number;
 };
 
-export type RiskColor = "" | "green" | "yellow" | "red";
-
-/** Manual result of a deep company check (entered later by the team). */
-export type DeepCheck = {
-  color: RiskColor;
-  notes: string;
-  sources: string;
-  date: string;
-};
-
 export type ClientType = "" | "importer" | "wholesaler" | "retail" | "distributor";
 export type Interest = "" | "high" | "medium" | "low";
 export type QtyUnit = "" | "containers" | "pallets" | "cartons" | "tons" | "container40" | "container20";
@@ -79,9 +69,6 @@ export type Client = {
   barcode?: string;
   /** Profile that created this client (Levent EN/TR or Rana AR/EN). Older clients have none. */
   createdBy?: "levent" | "rana" | "amir";
-  deepCheck?: DeepCheck;
-  /** Automatic company checks from public sources + deep-link results (never a fabricated rating). */
-  verification?: CompanyVerification;
   /** Destination port, free text (client level). */
   destinationPort?: string;
   /** Current suppliers the client works with in Egypt / Turkey (chip entries). */
@@ -209,20 +196,3 @@ export const emptySnapshot = (): OrderSnapshot => ({
   sizes: [],
 });
 
-export type VerificationStatus = "ok" | "warn" | "bad" | "unknown" | "skipped";
-
-export type VerificationCheck = {
-  id: "registry" | "sanctions" | "domain_age" | "email_domain" | "website";
-  status: VerificationStatus;
-  /** Short factual summary, e.g. "Registered 2014-03-02 (11 years)". */
-  summary: string;
-  sourceUrl?: string;
-  checkedAt: number;
-};
-
-export type CompanyVerification = {
-  checks: VerificationCheck[];
-  /** Overall traffic light derived from the checks; "unknown" when nothing conclusive ran. */
-  overall: "green" | "yellow" | "red" | "unknown";
-  checkedAt: number;
-};

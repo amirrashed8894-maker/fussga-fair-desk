@@ -27,10 +27,13 @@ async function waitForImages(root: HTMLElement) {
   if (document.fonts?.ready) await document.fonts.ready.catch(() => undefined);
 }
 
-async function renderWithHtml2Canvas(clone: HTMLElement) {
+async function renderWithHtml2Canvas(clone: HTMLElement, scale = 3) {
   const { default: html2canvas } = await import("html2canvas");
+  // html2canvas draws text a few px low inside small filled pills; the report CSS compensates
+  // for this flag only while the clone is being rasterised.
+  clone.setAttribute("data-h2c", "1");
   return html2canvas(clone, {
-    scale: 3,
+    scale,
     backgroundColor: "#ffffff",
     useCORS: true,
     logging: false,
@@ -53,7 +56,9 @@ async function renderWithHtmlToImage(clone: HTMLElement) {
   return toCanvas(clone, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: false });
 }
 
-export async function sheetsToPdf(sheets: HTMLElement[]) {
+export type SheetsToPdfOptions = { scale?: number; quality?: number; onProgress?: (done: number, total: number) => void };
+
+export async function sheetsToPdf(sheets: HTMLElement[], options: SheetsToPdfOptions = {}) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
   for (let index = 0; index < sheets.length; index += 1) {
     const { holder, clone } = cloneForCapture(sheets[index]);
@@ -61,17 +66,19 @@ export async function sheetsToPdf(sheets: HTMLElement[]) {
     try {
       await waitForImages(clone);
       try {
-        canvas = await renderWithHtml2Canvas(clone);
+        canvas = await renderWithHtml2Canvas(clone, options.scale ?? 3);
       } catch (error) {
         console.warn("[pdf] html2canvas failed, falling back to html-to-image", error);
         canvas = await renderWithHtmlToImage(clone);
       }
-      const image = canvas.toDataURL("image/jpeg", 0.9);
+      const image = canvas.toDataURL("image/jpeg", options.quality ?? 0.9);
       if (index > 0) pdf.addPage();
       pdf.addImage(image, "JPEG", 0, 0, 210, 297);
       // Overlay the photos as separate high-resolution images (the page itself is a raster).
       // Must run while the clone is still in the document so the photo boxes can be measured.
       await overlayHighResPhotos(pdf, clone);
+      addLinkAnnotations(pdf, clone);
+      options.onProgress?.(index + 1, sheets.length);
     } finally {
       holder.remove();
     }
@@ -98,6 +105,17 @@ function rectIn(el: Element, sheet: HTMLElement) {
   const kx = PAGE_W_MM / (s.width || 1);
   const ky = PAGE_H_MM / (s.height || 1);
   return { x: (r.left - s.left) * kx, y: (r.top - s.top) * ky, w: r.width * kx, h: r.height * ky };
+}
+
+/** Build 20k: real, tappable PDF links over the rasterised page: every <a data-pdf-link href> becomes a link annotation. */
+function addLinkAnnotations(pdf: jsPDF, sheet: HTMLElement) {
+  for (const el of sheet.querySelectorAll<HTMLAnchorElement>("a[data-pdf-link][href]")) {
+    try {
+      const box = rectIn(el, sheet);
+      if (box.w <= 0 || box.h <= 0) continue;
+      pdf.link(box.x, box.y, box.w, box.h, { url: el.href });
+    } catch { /* a missing annotation must never break the PDF */ }
+  }
 }
 
 async function overlayHighResPhotos(pdf: jsPDF, sheet: HTMLElement) {

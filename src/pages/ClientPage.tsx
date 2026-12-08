@@ -17,8 +17,6 @@ import { useI18n } from "../lib/i18n";
 import { triText } from "../lib/localeText";
 import type { ReportModel } from "../lib/report";
 import type { Client, Fair, OrderLine, ReportVariant } from "../lib/types";
-import { RiskBadge } from "../components/RiskBadge";
-import { DeepCheckButton } from "../components/DeepCheckButton";
 import { CloudBadge } from "../components/CloudBadge";
 import { WaIcon, WelcomeSender } from "../components/WelcomeSender";
 import { clientPhones, splitPhoneValues } from "../lib/phones";
@@ -100,13 +98,6 @@ export function ClientPage() {
       />
     );
   }
-
-  const deepSummary = {
-    ...client,
-    fair: triText(lang, { en: fair.nameEn, ar: fair.nameAr }),
-    enteredBy: client.createdBy ? client.createdBy[0].toUpperCase() + client.createdBy.slice(1) : "",
-    clientId: client.id,
-  };
 
   async function openReport(variant: ReportVariant) {
     setBusy(variant);
@@ -224,7 +215,7 @@ export function ClientPage() {
         </section>
       )}
 
-      {(detailRows.length > 0 || client.notes || client.requirements || client.deepCheck?.color || client.deepCheck?.notes || client.deepCheck?.sources) && (
+      {(detailRows.length > 0 || client.notes || client.requirements) && (
         <section data-testid="client-details" className={`${cardCls} space-y-3`}>
           {detailRows.length > 0 && (
             <dl className="grid gap-2.5">
@@ -241,14 +232,6 @@ export function ClientPage() {
             <div className="rounded-2xl bg-cream p-3 text-sm" data-testid="client-requirements-view">
               <p className="text-xs font-semibold text-crimson-900/60">{t.clientRequirements}</p>
               <p className="whitespace-pre-wrap">{client.requirements}</p>
-            </div>
-          )}
-          {(client.deepCheck?.color || client.deepCheck?.notes || client.deepCheck?.sources) && (
-            <div className="space-y-1 rounded-2xl border border-crimson-900/10 p-3 text-sm">
-              <div className="flex items-center gap-2"><span className="text-xs font-semibold text-crimson-900/60">{t.deepCheckResult}</span><RiskBadge color={client.deepCheck?.color} /></div>
-              {client.deepCheck?.notes && <p className="whitespace-pre-wrap">{client.deepCheck.notes}</p>}
-              {client.deepCheck?.sources && <p className="text-xs text-crimson-900/60" dir="ltr">{client.deepCheck.sources}</p>}
-              {client.deepCheck?.date && <p className="text-xs text-crimson-900/60" dir="ltr">{client.deepCheck.date}</p>}
             </div>
           )}
         </section>
@@ -286,7 +269,6 @@ export function ClientPage() {
         </Button>
       </section>
       <section data-testid="client-actions" className={`${cardCls} space-y-3`}>
-        <DeepCheckButton summary={deepSummary} card={client.cardFront} />
         <div className="flex gap-2 border-t border-crimson-900/10 pt-3">
           <Link to={`/fair/${fairId}/client/${clientId}/edit`} className="flex-1"><Button variant="ghost" className="w-full">{t.edit}</Button></Link>
           <Button variant="danger" className="flex-1" onClick={() => void remove()}>{t.delete}</Button>

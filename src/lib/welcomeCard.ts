@@ -3,7 +3,8 @@
  * No html2canvas / DOM rasterising: only canvas 2D calls, so it also works in iPhone Lockdown Mode.
  * Fonts degrade to system serif/sans when web fonts are blocked.
  */
-import { DEFAULT_DEEP_CHECK_WHATSAPP } from "./deepCheck";
+/** Amir's WhatsApp number printed on the welcome card. */
+const AMIR_WHATSAPP = "201140302036";
 import { profileInfo, teamPhoto, type ProfileId } from "./profile";
 
 export const WELCOME_W = 1080;
@@ -92,24 +93,9 @@ export const WELCOME_BODY = [
   "Wishing you an excellent and prosperous season ahead.",
 ];
 
-/** English message sent with the image (WhatsApp caption / wa.me text). */
-export function welcomeMessageText(input: WelcomeInput): string {
-  const who = squash(input.name);
-  return [
-    who ? `Dear ${who},` : "Dear Valued Partner,",
-    "",
-    "It was a pleasure meeting you at Food Africa 2026 in Cairo. We would be delighted to open the door to business with FUSSGA Agrofoods — premium fresh & frozen Egyptian and Turkish produce.",
-    "",
-    "Wishing you an excellent and prosperous season.",
-    "",
-    "Best regards,",
-    senderDisplayName(input.sender),
-    "FUSSGA Agrofoods",
-  ].join("\n");
-}
-
-export function welcomeWaLink(e164: string, text: string) {
-  return `https://wa.me/${e164.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+/** Build 20k: the client's WhatsApp chat, opened with NO text (the welcome card image is what is sent). */
+export function welcomeWaLink(e164: string) {
+  return `https://wa.me/${e164.replace(/\D/g, "")}`;
 }
 
 export function welcomeFileName(input: WelcomeInput) {
@@ -472,7 +458,7 @@ export async function renderWelcomeCanvas(input: WelcomeInput): Promise<HTMLCanv
 
   // Footer on the crimson field
   const fy = cardY + cardH + 8 + 38;
-  const wa = `WhatsApp +${DEFAULT_DEEP_CHECK_WHATSAPP.slice(0, 2)} ${DEFAULT_DEEP_CHECK_WHATSAPP.slice(2, 5)} ${DEFAULT_DEEP_CHECK_WHATSAPP.slice(5, 8)} ${DEFAULT_DEEP_CHECK_WHATSAPP.slice(8)}`;
+  const wa = `WhatsApp +${AMIR_WHATSAPP.slice(0, 2)} ${AMIR_WHATSAPP.slice(2, 5)} ${AMIR_WHATSAPP.slice(5, 8)} ${AMIR_WHATSAPP.slice(8)}`;
   ctx.fillStyle = GOLD_BRIGHT;
   ctx.font = `700 13px ${CAPS}`;
   const brand = "FUSSGA AGROFOODS";

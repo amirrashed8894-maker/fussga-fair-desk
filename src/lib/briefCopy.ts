@@ -7,7 +7,6 @@ export type BriefCopy = {
   preparedBy: string;
   signature: string;
   scanned: string;
-  companyCheck: string;
   sources: string;
   preferences: string;
   requirements: string;
@@ -32,7 +31,6 @@ const levent: BriefCopy = {
   preparedBy: "Prepared by · Hazırlayan",
   signature: "Signature · İmza",
   scanned: "Scanned · Tarandı",
-  companyCheck: "Company check · Firma kontrolü",
   sources: "Sources · Kaynaklar",
   preferences: "Client preferences / notes · Müşteri tercihleri / notlar",
   requirements: "Client requirements · متطلبات العميل",
@@ -57,7 +55,6 @@ const arabic: BriefCopy = {
   preparedBy: "أعدّه · Prepared by",
   signature: "التوقيع · Signature",
   scanned: "تم المسح · Scanned",
-  companyCheck: "فحص الشركة · Company check",
   sources: "المصادر · Sources",
   preferences: "تفضيلات العميل / ملاحظات · Client preferences / notes",
   requirements: "مواصفات العميل · Client requirements",

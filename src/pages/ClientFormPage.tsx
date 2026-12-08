@@ -5,9 +5,7 @@ import { BarcodeScanner, decodeBarcodeFromBlob } from "../components/BarcodeScan
 import { startRearCamera, stopStream, type CameraStart } from "../lib/camera";
 import { parseBarcodePayload } from "../lib/parseBarcode";
 import { readProfile, type ProfileId } from "../lib/profile";
-import { DeepCheckButton } from "../components/DeepCheckButton";
 import { resolveFair } from "../lib/fairs";
-import type { RiskColor } from "../lib/types";
 import { OrderEditor, withSnapshots } from "../components/OrderEditor";
 import { ChipInput } from "../components/ChipInput";
 import { ComboBox, type ComboOption } from "../components/ComboBox";
@@ -365,15 +363,6 @@ export function ClientFormPage() {
   const storedFair = useLiveQuery(() => db.fairs.get(fairId), [fairId]);
   const formFair = resolveFair(storedFair, fairId);
   const enteredById = existing?.createdBy ?? creator;
-  const deepSummary = {
-    ...draft,
-    fair: formFair ? (lang === "ar" ? formFair.nameAr || formFair.nameEn : formFair.nameEn) : "",
-    enteredBy: enteredById ? enteredById[0].toUpperCase() + enteredById.slice(1) : "",
-    clientId,
-  };
-  const deep = draft.deepCheck ?? { color: "" as RiskColor, notes: "", sources: "", date: "" };
-  const setDeep = (patch: Partial<typeof deep>) => setDraft((current) => ({ ...current, deepCheck: { ...(current.deepCheck ?? { color: "", notes: "", sources: "", date: "" }), ...patch } }));
-
   const [invalidIdentity, setInvalidIdentity] = useState(false);
 
   function focusInvalid(el: HTMLElement | null) {
@@ -624,27 +613,6 @@ export function ClientFormPage() {
           </SelectInput>
         </Field>
 <Field label={t.followUp}><TextInput type="date" value={draft.followUpDate} onChange={(event) => setDraft({ ...draft, followUpDate: event.target.value })} /></Field>
-        </div>
-        <div className="mt-4 space-y-3 border-t border-crimson-900/10 pt-4">
-          <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-serif text-2xl text-crimson-800">{t.deepCheckResult}</h2>
-          <DeepCheckButton summary={deepSummary} card={front} />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t.deepCheckColor}>
-            <SelectInput value={deep.color} onChange={(event) => setDeep({ color: event.target.value as RiskColor })}>
-              <option value="">{t.riskNone}</option>
-              <option value="green">{t.riskGreen}</option>
-              <option value="yellow">{t.riskYellow}</option>
-              <option value="red">{t.riskRed}</option>
-            </SelectInput>
-          </Field>
-          <Field label={t.deepCheckDate}><TextInput type="date" value={deep.date} onChange={(event) => setDeep({ date: event.target.value })} /></Field>
-          <Field label={t.deepCheckSources}><TextInput value={deep.sources} onChange={(event) => setDeep({ sources: event.target.value })} /></Field>
-          <Field label={t.deepCheckNotes}><TextInput value={deep.notes} onChange={(event) => setDeep({ notes: event.target.value })} /></Field>
-        </div>
-                </div>
         </div>
       </details>
 

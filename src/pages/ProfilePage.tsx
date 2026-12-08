@@ -3,13 +3,11 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { db } from "../lib/db";
-import { DeepCheckButton } from "../components/DeepCheckButton";
-import { useDeepCheckNumber } from "../lib/deepCheck";
+import { ClientsReportButton } from "../components/ClientsReport";
 import { useI18n } from "../lib/i18n";
 import { mergeFairs } from "../lib/fairs";
 import { PROFILE_ORDER, profileInfo, teamPhoto, useProfile, type ProfileId } from "../lib/profile";
 import type { Client } from "../lib/types";
-import { RiskBadge } from "../components/RiskBadge";
 
 export function ProfilePage({ profile }: { profile: ProfileId }) {
   const { t, lang } = useI18n();
@@ -24,7 +22,6 @@ export function ProfilePage({ profile }: { profile: ProfileId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
-  const waNumber = useDeepCheckNumber();
   const storedClients = useLiveQuery(() => db.clients.toArray().catch(() => [] as Client[]), []);
   const pendingSaves = usePendingSaves();
   const clients = mergePendingClients(storedClients, pendingSaves);
@@ -63,9 +60,7 @@ export function ProfilePage({ profile }: { profile: ProfileId }) {
           </div>
         </div>
         <p className="mt-4 text-sm leading-6 text-gold-100/85">{t.profileHint}</p>
-        <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" data-testid="profile-wa-amir" className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white">
-          {t.requestDeepCheck} · <span dir="ltr">+{waNumber}</span>
-        </a>
+        <div className="mt-4 space-y-2" data-testid="profile-report-block"><ClientsReportButton /></div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <select
             aria-label={t.chooseFair}
@@ -109,10 +104,8 @@ export function ProfilePage({ profile }: { profile: ProfileId }) {
                     <p className="text-sm text-crimson-900/60">{[client.city, client.country].filter(Boolean).join(", ")}</p>
                   </div>
                   <span className="shrink-0 rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold text-crimson-800">{fairName(client.fairId)}</span>
-                  {client.deepCheck?.color && <RiskBadge color={client.deepCheck.color} />}
                 </div>
               </Link>
-                <div className="mt-3"><DeepCheckButton compact summary={{ ...client, fair: fairName(client.fairId), enteredBy: client.createdBy ? client.createdBy[0].toUpperCase() + client.createdBy.slice(1) : "", clientId: client.id }} card={client.cardFront} /></div>
               </div>
             ))}
           </div>
