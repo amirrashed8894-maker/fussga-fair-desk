@@ -1,7 +1,7 @@
 BEGIN:VCARD
 VERSION:3.0
-FN:Amir Rashed
-N:Rashed;Amir;;;
+FN;CHARSET=UTF-8:Amir Rashed - أمير راشد
+N;CHARSET=UTF-8:;Amir Rashed - أمير راشد;;;
 TEL;TYPE=CELL:+201140302036
 TEL;TYPE=CELL:+201055999899
 EMAIL:info@amir-rashed.com
