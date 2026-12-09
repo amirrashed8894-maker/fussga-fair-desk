@@ -9,6 +9,9 @@ services:
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
+      - type: redirect
+        source: /card/rana
+        destination: /card/rana/
       - type: rewrite
         source: /*
         destination: /index.html
@@ -22,3 +25,9 @@ services:
       - path: /manifest.webmanifest
         name: Cache-Control
         value: no-cache
+      - path: /card/rana/rana-el-khatib.vcf
+        name: Content-Type
+        value: text/vcard; charset=utf-8
+      - path: /card/rana/*
+        name: Cache-Control
+        value: public, max-age=300
