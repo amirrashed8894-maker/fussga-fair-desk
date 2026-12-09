@@ -54,7 +54,7 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .orn b{display:block;width:9px;height:9px;transform:rotate(45deg);background:linear-gradient(135deg,#f0d58a,#a67c1f)}
 .role{font-size:14px;font-weight:700;letter-spacing:.4em;color:#7d5a10;text-transform:uppercase;margin-right:-.4em}
 .org{font-size:14px;font-weight:500;letter-spacing:.18em;color:#3b3b40;margin-top:8px;text-transform:uppercase;margin-right:-.18em}
-.save{margin-top:22px;width:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-height:70px;border-radius:22px;
+.save{margin-top:clamp(16px,2.4vh,22px);width:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-height:70px;border-radius:22px;
  text-decoration:none;color:#fff;font-weight:700;font-size:clamp(19px,5.6vw,23px);letter-spacing:.05em;text-transform:uppercase;
  background:linear-gradient(135deg,#9a7019 0%,#d4ad4f 45%,#aa7d22 100%);
  box-shadow:0 14px 30px rgba(140,100,20,.34),inset 0 1px 0 rgba(255,255,255,.5);text-shadow:0 1px 2px rgba(70,48,8,.4)}
@@ -72,6 +72,9 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .t span.sm{font-size:clamp(16px,5vw,21px)}
 .t span{font-size:clamp(20px,6.1vw,25px);font-weight:600;color:#10131e;white-space:nowrap;letter-spacing:0}
 .chev{flex:none;width:10px;height:10px;border-top:2.5px solid #b8892b;border-right:2.5px solid #b8892b;transform:rotate(45deg);opacity:.75;margin-right:4px}
+.amir .hero{margin-top:14px;width:min(35vw,150px)}
+.amir .brands{margin-top:16px;padding-top:14px}
+.amir h1{margin-top:30px}
 .brands{width:100%;margin-top:26px;padding-top:20px;position:relative;display:flex;justify-content:space-between;align-items:center}
 .brands::before{content:"";position:absolute;top:0;left:0;right:0;height:1.5px;background:linear-gradient(90deg,transparent,#d9c28a,transparent)}
 .brands img{display:block;width:auto;mix-blend-mode:multiply}
@@ -79,7 +82,7 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 </style>
 </head>
 <body>
-<main class="card">
+<main class="card amir">
   <img class="logo" src="/card/amir/fussga-logo.jpg" alt="FUSSGA Agrofoods" width="1000" height="327">
   <div class="hero"><div class="ring"><span><img src="/card/amir/amir.jpg" alt="Amir Rashed" width="640" height="640"></span></div></div>
   <h1 style="--h1:clamp(46px,15vw,64px)">Amir Rashed</h1>
@@ -88,7 +91,8 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
   <a class="save" href="/card/amir/amir-rashed.vcf"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg>Save Contact</a>
   <div class="rows">
     <a class="r" href="tel:+201140302036"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></div><div class="t"><small>Phone · WhatsApp</small><span>+20 114 030 2036</span></div><div class="chev"></div></a>
-    <a class="r" href="mailto:info@amir-rashed.com"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div><div class="t"><small>Email</small><span class="sm">info@amir-rashed.com</span></div><div class="chev"></div></a>
+    <a class="r" href="tel:+201055999899"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></div><div class="t"><small>Mobile</small><span>+20 105 599 9899</span></div><div class="chev"></div></a>
+    <a class="r" href="mailto:info@amir-rashed.com"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div><div class="t"><small>Email</small><span class="sm">info@amir-rashed.com</span></div></a>
   </div>
   <div class="brands"><img src="/card/amir/alhassan-logo.jpg" alt="Al Hassan" style="height:clamp(46px,14vw,62px)" width="700" height="410"><img src="/card/amir/alola-logo.jpg" alt="Al Ola" style="height:clamp(42px,12.5vw,56px)" width="600" height="313"><img src="/card/amir/alrashed-logo.jpg" alt="Al Rashed" style="height:clamp(56px,17.5vw,76px)" width="600" height="523"></div>
 </main>
