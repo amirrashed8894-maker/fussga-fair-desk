@@ -80,12 +80,12 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .brands img{display:block;width:auto;mix-blend-mode:multiply}
 /* WhatsApp: "Send your details to Rana" with rose, expands inline to Egypt / Türkiye choices */
 .wa-block{width:100%;margin-top:10px}
-.wa{width:100%;display:flex;align-items:center;justify-content:center;gap:11px;min-height:62px;border-radius:22px;border:0;cursor:pointer;
- font-family:inherit;color:#fff;font-weight:700;font-size:clamp(15px,4.5vw,19px);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;
+.wa{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;min-height:60px;border-radius:22px;border:0;cursor:pointer;padding:0 18px;
+ font-family:inherit;color:#fff;font-weight:700;font-size:clamp(15px,4.3vw,18px);letter-spacing:.005em;white-space:nowrap;
  background:linear-gradient(135deg,#0f7a4d 0%,#1faa59 48%,#25d366 100%);
  box-shadow:0 14px 30px rgba(15,110,65,.32),inset 0 1px 0 rgba(255,255,255,.38);text-shadow:0 1px 2px rgba(5,60,35,.35)}
 .wa:active{transform:translateY(1px)}
-.wa .rose{width:36px;height:36px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.wa .rose{width:28px;height:28px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
 .wa .chev-d{width:11px;height:11px;flex:none;border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(45deg) translateY(-2px);transition:transform .3s ease;opacity:.9}
 .wa[aria-expanded="true"] .chev-d{transform:rotate(225deg) translateY(-2px)}
 .choices{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s cubic-bezier(.4,0,.2,1)}
@@ -102,7 +102,16 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .choice .ct{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
 .choice .ct small{font-size:11.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#157a45}
 .choice .ct span{font-size:clamp(17px,5vw,20px);font-weight:600;color:#10131e;white-space:nowrap}
-@media (max-width:374px){.wa{gap:8px;font-size:14.5px;letter-spacing:.01em}.wa .rose{width:30px;height:30px}.wa .chev-d{width:9px;height:9px}}
+@media (max-width:374px){.wa{gap:9px;font-size:15px;padding:0 14px}.wa .rose{width:26px;height:26px}.wa .chev-d{width:9px;height:9px}}
+@media (max-width:339px){.wa{gap:7px;font-size:13.5px;padding:0 10px}.wa .rose{width:24px;height:24px}}
+/* when the WhatsApp choices are open, tighten them so the expanded page (nearly) fits an iPhone screen */
+.choices.open .choices-in{padding-top:6px;gap:6px}
+.choices.open .choice{min-height:41px;padding:3px 16px}
+.choices.open .choice .wic{width:34px;height:34px}
+.choices.open .choice .wic svg{width:20px;height:20px}
+body:has(.choices.open){padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.rana:has(.choices.open) .rows{margin-top:8px;gap:6px}
+.rana:has(.choices.open) .r{min-height:58px}
 @media (prefers-reduced-motion:reduce){.choices,.choice,.wa .chev-d{transition:none}}
 /* compact spacing so the page with the WhatsApp button still fits one iPhone screen (collapsed) */
 .rana .logo{width:min(54%,215px)}
