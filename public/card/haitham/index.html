@@ -39,8 +39,12 @@ body{min-height:100vh;min-height:100dvh;font-family:"Mont",system-ui,-apple-syst
  background-attachment:fixed;
  padding:max(20px,env(safe-area-inset-top)) 20px max(26px,env(safe-area-inset-bottom));display:flex;justify-content:center}
 .card{width:100%;max-width:460px;display:flex;flex-direction:column;align-items:center;text-align:center}
-.logo{width:min(56%,225px);height:auto}
-.hero{position:relative;width:min(36vw,156px);aspect-ratio:1;margin:18px 0 0}
+.logo{width:min(46%,190px);height:auto;display:block;margin:6px auto 0}
+.logo-rule{display:flex;align-items:center;justify-content:center;gap:14px;width:min(62%,250px);margin:16px auto 0}
+.logo-rule i{display:block;flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(30,122,61,.55))}
+.logo-rule i:last-child{transform:scaleX(-1)}
+.logo-rule b{display:block;width:6px;height:6px;transform:rotate(45deg);background:#2f8a49;opacity:.8}
+.hero{position:relative;width:min(36vw,156px);aspect-ratio:1;margin:36px 0 0}
 .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(32,112,56,.35)}
 .hero::before{inset:-12px}
 .hero::after{inset:-25px;border-color:rgba(32,112,56,.16)}
@@ -79,7 +83,8 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:clamp(40px,12.6vw,
 </head>
 <body>
 <main class="card">
-  <img class="logo" src="/card/haitham/alola-logo.png" alt="Al Ola" width="1176" height="682">
+  <img class="logo" src="/card/haitham/alola-logo.svg" alt="Al Ola" width="1434" height="778">
+  <div class="logo-rule"><i></i><b></b><i></i></div>
   <div class="hero"><div class="ring"><span><img src="/card/haitham/haitham.jpg" alt="Haitham Kamal" width="800" height="800"></span></div></div>
   <h1>Haitham Kamal</h1>
   <div class="ar-name" lang="ar" dir="rtl">هيثم كمال</div>
