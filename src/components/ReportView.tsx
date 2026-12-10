@@ -81,15 +81,39 @@ function rosterFor(model: ReportModel) {
     .filter((person) => person != null);
 }
 
+/**
+ * Build 20l: sister-company logos (Al Hassan, Al Ola, Al Rashed) at the bottom of Amir's client brief only.
+ * Heights mirror the Amir card page brands row (36 : 33 : 44 px), scaled so Al Rashed is 18mm tall.
+ */
+function SisterLogos() {
+  const base = `${import.meta.env.BASE_URL}card/amir/`;
+  const img = { width: "auto", display: "block", mixBlendMode: "multiply" } as const;
+  return (
+    <div
+      dir="ltr"
+      data-testid="amir-sister-logos"
+      style={{ position: "absolute", left: "52mm", right: "10mm", top: 0, bottom: 0, display: "flex", justifyContent: "space-around", alignItems: "center" }}
+    >
+      <img src={`${base}alhassan-logo.jpg`} alt="Al Hassan" style={{ ...img, height: "14.7mm" }} />
+      <img src={`${base}alola-logo.jpg`} alt="Al Ola" style={{ ...img, height: "13.5mm" }} />
+      <img src={`${base}alrashed-logo.jpg`} alt="Al Rashed" style={{ ...img, height: "18mm" }} />
+    </div>
+  );
+}
+
 /** Signature band: preparer photo(s) bottom-left with a signature line, faint Al-Rashed logo bottom-centre. */
 function SignatureBand({ model }: { model: ReportModel }) {
   const roster = rosterFor(model);
   const copy = briefCopy(model.variant);
   return (
     <div dir="ltr" style={{ position: "relative", height: "30mm", background: "#fff", borderTop: `0.2mm solid ${line}`, boxSizing: "border-box" }}>
+      {model.variant === "amir" ? (
+        <SisterLogos />
+      ) : (
       <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", opacity: 0.16, height: "24mm", display: "flex", alignItems: "center" }}>
         <img src={`${import.meta.env.BASE_URL}brand/alrashed-logo.png`} alt="Al-Rashed" style={{ height: "24mm", width: "auto", display: "block" }} />
       </div>
+      )}
       <div style={{ position: "absolute", left: "10mm", top: "3mm", display: "flex", gap: "8mm", alignItems: "flex-start" }}>
         {roster.map((person) => {
           const name = personName(model.variant, person);
