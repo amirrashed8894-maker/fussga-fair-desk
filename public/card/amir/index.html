@@ -109,11 +109,18 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .rosette .p-br{height:calc(var(--s)*0.209);transform:translate(calc(-50% + var(--d)),calc(-50% + var(--d)))}
 .rosette .p-bl{height:calc(var(--s)*0.210);transform:translate(calc(-50% - var(--d)),calc(-50% + var(--d)))}
 .rosette .reefer{width:calc(var(--s)*0.47);height:auto;transform:translate(-50%,-50%);z-index:3;filter:drop-shadow(0 2px 3px rgba(60,50,30,.16))}
+@font-face{font-family:"ArefRuqaa";src:url("/card/amir/arefruqaa-bold.ttf") format("truetype");font-weight:700;font-display:swap}
+/* بسم الله الرحمن الرحيم — Aref Ruqaa Bold, gold gradient */
+.bism{direction:rtl;text-align:center;font-family:"ArefRuqaa",serif;font-weight:700;font-size:clamp(24px,6.8vw,28px);line-height:1.2;margin:-10px 0 12px;
+ background:linear-gradient(180deg,#d4a94e 0%,#b8862b 45%,#8a6418 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 @media (min-width:700px){body{align-items:center}.card{padding:10px 0}}
+.amir .hero::after{inset:-20px}
+@media (max-height:880px){body{padding-bottom:8px}.amir .hero{margin-top:4px}.amir h1{margin-top:14px}.amir .save{margin-top:8px}}
 </style>
 </head>
 <body>
 <main class="card amir">
+  <div class="bism" lang="ar">بسم الله الرحمن الرحيم</div>
   <div class="hero"><div class="ring"><span><img src="/card/amir/amir.jpg" alt="Amir Rashed" width="640" height="640"></span></div></div>
   <h1 style="--h1:clamp(46px,15vw,64px)">Amir Rashed</h1>
   <div class="tagline"><i></i><span>Fresh · Frozen · Freeze-Dried</span><i></i></div>
