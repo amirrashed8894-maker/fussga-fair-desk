@@ -79,6 +79,12 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:clamp(40px,12.6vw,
 .t span{font-size:clamp(22px,6.6vw,27px);font-weight:600;color:#0e1d14;white-space:nowrap;letter-spacing:0}
 .chev{flex:none;width:10px;height:10px;border-top:2.5px solid #2f8a49;border-right:2.5px solid #2f8a49;transform:rotate(45deg);opacity:.75;margin-right:4px}
 @media (min-width:700px){body{align-items:center}.card{padding:10px 0}}
+/* Android: Save Contact opens the native "Add contact" screen (Chrome intent); small hint + .vcf fallback link (photo) */
+.and-note{display:none}
+html.android .and-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;width:100%;margin-top:8px;
+ font-size:12.5px;line-height:1.35;color:#6b5424;text-align:center}
+.and-note .sep{opacity:.6}
+.and-note .vcf-dl{color:#7d5a10;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(125,90,16,.45)}
 </style>
 </head>
 <body>
@@ -99,13 +105,32 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:clamp(40px,12.6vw,
 <script>
 (function(){
   var VCF="/card/haitham/haitham-kamal.vcf";
+  var ANDROID=/Android/i.test(navigator.userAgent);
   try{
+    if(ANDROID) return; // Chrome on Android blocks app launches without a tap; Save Contact (intent) is the action instead.
     if(/(^|[?&])nosave(=|&|$)/.test(location.search)) return;
     var k="vcf-auto:haitham";
     if(sessionStorage.getItem(k)) return;
     sessionStorage.setItem(k,"1");
   }catch(e){ return; }
   setTimeout(function(){ window.location.href=VCF; },600);
+})();
+</script>
+<script>
+(function(){
+  if(!/Android/i.test(navigator.userAgent)) return;
+  document.documentElement.classList.add("android");
+  var save=document.querySelector("a.save");
+  if(!save) return;
+  // Native Android "Add contact" screen, prefilled (ContactsContract.Intents.Insert). Fired by the tap itself (user gesture).
+  save.setAttribute("href","intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/raw_contact;S.name=Haitham%20Kamal%20-%20%D9%87%D9%8A%D8%AB%D9%85%20%D9%83%D9%85%D8%A7%D9%84;S.phone=%2B201062262236;i.phone_type=2;S.company=Al%20Ola;S.job_title=General%20Manager%20%E2%80%94%20Al%20Ola%20Station;S.browser_fallback_url=https%3A%2F%2Ffussga-fair-desk.onrender.com%2Fcard%2Fhaitham%2Fhaitham-kamal.vcf;end");
+  var note=document.createElement("div");
+  note.className="and-note";
+  var hint=document.createElement("span"); hint.textContent="Tap Save Contact to add to your phone";
+  var sep=document.createElement("span"); sep.className="sep"; sep.textContent="\u00b7";
+  var dl=document.createElement("a"); dl.className="vcf-dl"; dl.href="/card/haitham/haitham-kamal.vcf"; dl.setAttribute("download","haitham-kamal.vcf"); dl.textContent="Download contact card (.vcf)";
+  note.appendChild(hint); note.appendChild(sep); note.appendChild(dl);
+  save.parentNode.insertBefore(note,save.nextSibling);
 })();
 </script>
 </body>
