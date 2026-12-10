@@ -12,6 +12,9 @@ services:
       - type: redirect
         source: /card/rana
         destination: /card/rana/
+      - type: redirect
+        source: /card/haitham
+        destination: /card/haitham/
       - type: rewrite
         source: /*
         destination: /index.html
@@ -29,5 +32,11 @@ services:
         name: Content-Type
         value: text/vcard; charset=utf-8
       - path: /card/rana/*
+        name: Cache-Control
+        value: public, max-age=300
+      - path: /card/haitham/haitham-kamal.vcf
+        name: Content-Type
+        value: text/vcard; charset=utf-8
+      - path: /card/haitham/*
         name: Cache-Control
         value: public, max-age=300
