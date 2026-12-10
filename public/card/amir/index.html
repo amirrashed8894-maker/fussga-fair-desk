@@ -98,14 +98,17 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 .tagline i{display:block;width:34px;height:1px;background:linear-gradient(90deg,transparent,rgba(184,137,43,.7))}
 .tagline i:last-child{transform:scaleX(-1)}
 .tagline span{font-weight:300;font-size:clamp(11.5px,3.3vw,13.5px);letter-spacing:.34em;text-transform:uppercase;color:#9a7a36;white-space:nowrap;margin-right:-.34em}
-/* produce rosette */
-.rosette{--s:clamp(112px,31vw,130px);--r:calc(var(--s)*0.30);position:relative;width:var(--s);height:var(--s);margin:-6px auto -8px}
-.rosette::before{content:"";position:absolute;left:50%;top:50%;width:calc(var(--s)*0.62);height:calc(var(--s)*0.62);transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(184,137,43,.28)}
-.rosette img{position:absolute;left:50%;top:50%;width:auto;display:block;filter:drop-shadow(0 2px 3px rgba(110,80,20,.12))}
-.rosette .p-tl{height:calc(var(--s)*0.33);transform:translate(calc(-50% - var(--r)*0.7071),calc(-50% - var(--r)*0.7071))}
-.rosette .p-tr{height:calc(var(--s)*0.35);transform:translate(calc(-50% + var(--r)*0.7071),calc(-50% - var(--r)*0.7071))}
-.rosette .p-br{height:calc(var(--s)*0.33);transform:translate(calc(-50% + var(--r)*0.7071),calc(-50% + var(--r)*0.7071))}
-.rosette .p-bl{height:calc(var(--s)*0.31);transform:translate(calc(-50% - var(--r)*0.7071),calc(-50% + var(--r)*0.7071))}
+/* produce rosette: faint world map behind, gold circle, 4 smaller produce at 45/135/225/315, reefer container in the centre */
+.rosette{--s:clamp(112px,31vw,130px);--d:calc(var(--s)*0.2333);position:relative;width:var(--s);height:var(--s);margin:-6px auto -8px}
+.rosette .wmap{position:absolute;left:50%;top:50%;width:calc(var(--s)*2.1);height:auto;max-width:none;transform:translate(-50%,-50%);opacity:.24;z-index:0;filter:none;pointer-events:none;
+  -webkit-mask-image:radial-gradient(ellipse 52% 62% at 50% 50%,#000 55%,transparent 100%);mask-image:radial-gradient(ellipse 52% 62% at 50% 50%,#000 55%,transparent 100%)}
+.rosette::before{content:"";position:absolute;left:50%;top:50%;width:calc(var(--s)*0.62);height:calc(var(--s)*0.62);transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(184,137,43,.28);z-index:1}
+.rosette img{position:absolute;left:50%;top:50%;width:auto;display:block;z-index:2;filter:drop-shadow(0 2px 3px rgba(110,80,20,.14))}
+.rosette .p-tl{height:calc(var(--s)*0.232);transform:translate(calc(-50% - var(--d)),calc(-50% - var(--d)))}
+.rosette .p-tr{height:calc(var(--s)*0.284);transform:translate(calc(-50% + var(--d)),calc(-50% - var(--d)))}
+.rosette .p-br{height:calc(var(--s)*0.209);transform:translate(calc(-50% + var(--d)),calc(-50% + var(--d)))}
+.rosette .p-bl{height:calc(var(--s)*0.210);transform:translate(calc(-50% - var(--d)),calc(-50% + var(--d)))}
+.rosette .reefer{width:calc(var(--s)*0.47);height:auto;transform:translate(-50%,-50%);z-index:3;filter:drop-shadow(0 2px 3px rgba(60,50,30,.16))}
 @media (min-width:700px){body{align-items:center}.card{padding:10px 0}}
 </style>
 </head>
@@ -115,10 +118,12 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
   <h1 style="--h1:clamp(46px,15vw,64px)">Amir Rashed</h1>
   <div class="tagline"><i></i><span>Fresh · Frozen · Freeze-Dried</span><i></i></div>
   <div class="rosette" aria-hidden="true">
+    <img class="wmap" src="/card/amir/world-map-gold.png" alt="">
     <img class="p-tl" src="/card/amir/produce-orange.png" alt="">
     <img class="p-tr" src="/card/amir/produce-strawberry.png" alt="">
     <img class="p-br" src="/card/amir/produce-broccoli.png" alt="">
     <img class="p-bl" src="/card/amir/produce-cauliflower.png" alt="">
+    <img class="reefer" src="/card/amir/reefer-container.png" alt="">
   </div>
   
   <a class="save" href="/card/amir/amir-rashed.vcf"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg>Save Contact</a>
