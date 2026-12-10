@@ -116,6 +116,16 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 @media (min-width:700px){body{align-items:center}.card{padding:10px 0}}
 .amir .hero::after{inset:-20px}
 @media (max-height:880px){body{padding-bottom:8px}.amir .hero{margin-top:4px}.amir h1{margin-top:14px}.amir .save{margin-top:8px}}
+/* Android: Save Contact opens the native "Add contact" screen (Chrome intent); small hint + .vcf fallback link (photo) */
+.and-note{display:none}
+html.android .and-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;width:100%;margin-top:8px;
+ font-size:12.5px;line-height:1.35;color:#6b5424;text-align:center}
+.and-note .sep{opacity:.6}
+.and-note .vcf-dl{color:#7d5a10;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(125,90,16,.45)}
+/* Android only: slightly tighter spacing so the added hint + .vcf link still fits within the screen */
+html.android .amir .brands{margin-top:4px;padding-top:4px}
+html.android .and-note{margin-top:5px}
+html.android body{padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -145,7 +155,9 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
 <script>
 (function(){
   var VCF="/card/amir/amir-rashed.vcf";
+  var ANDROID=/Android/i.test(navigator.userAgent);
   try{
+    if(ANDROID) return; // Chrome on Android blocks app launches without a tap; Save Contact (intent) is the action instead.
     if(/(^|[?&])nosave(=|&|$)/.test(location.search)) return;
     var k="vcf-auto:amir";
     if(sessionStorage.getItem(k)) return;
@@ -154,6 +166,23 @@ h1{font-family:"Corm",Georgia,serif;font-weight:600;font-size:var(--h1,clamp(44p
   var t=setTimeout(function(){ window.location.href=VCF; },600);
   // If the visitor taps a button (e.g. WhatsApp) within 600ms, don't let the auto-open interrupt it.
   document.addEventListener("click",function(){ clearTimeout(t); },true);
+})();
+</script>
+<script>
+(function(){
+  if(!/Android/i.test(navigator.userAgent)) return;
+  document.documentElement.classList.add("android");
+  var save=document.querySelector("a.save");
+  if(!save) return;
+  // Native Android "Add contact" screen, prefilled (ContactsContract.Intents.Insert). Fired by the tap itself (user gesture).
+  save.setAttribute("href","intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/raw_contact;S.name=Amir%20Rashed%20-%20%D8%A3%D9%85%D9%8A%D8%B1%20%D8%B1%D8%A7%D8%B4%D8%AF;S.phone=%2B201140302036;i.phone_type=2;S.secondary_phone=%2B201055999899;i.secondary_phone_type=2;S.email=info%40amir-rashed.com;S.browser_fallback_url=https%3A%2F%2Ffussga-fair-desk.onrender.com%2Fcard%2Famir%2Famir-rashed.vcf;end");
+  var note=document.createElement("div");
+  note.className="and-note";
+  var hint=document.createElement("span"); hint.textContent="Tap Save Contact to add to your phone";
+  var sep=document.createElement("span"); sep.className="sep"; sep.textContent="\u00b7";
+  var dl=document.createElement("a"); dl.className="vcf-dl"; dl.href="/card/amir/amir-rashed.vcf"; dl.setAttribute("download","amir-rashed.vcf"); dl.textContent="Download contact card (.vcf)";
+  note.appendChild(hint); note.appendChild(sep); note.appendChild(dl);
+  save.parentNode.insertBefore(note,save.nextSibling);
 })();
 </script>
 </body>
